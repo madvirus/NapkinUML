@@ -446,6 +446,12 @@ impl UmlApp {
 }
 
 impl eframe::App for UmlApp {
+    /// Only the window position and size are remembered between runs (eframe's
+    /// `persistence`), not egui's own UI memory.
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.play_input(ctx, raw_input);
         self.mind_tab(ctx, raw_input);

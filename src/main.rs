@@ -76,8 +76,15 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    // The window comes back where it was last closed (eframe `persistence`);
+    // a screenshot check neither uses nor overwrites that saved place.
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, run_and_return: false, ..Default::default() };
+    let mut options = eframe::NativeOptions {
+        viewport,
+        run_and_return: false,
+        persist_window: screenshot.is_none(),
+        ..Default::default()
+    };
     #[cfg(target_os = "macos")]
     if screenshot.is_some() {
         options.event_loop_builder = Some(Box::new(|builder| {
