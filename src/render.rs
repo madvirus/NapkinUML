@@ -141,12 +141,12 @@ impl Look {
             RelGroup => (236, 241, 249),
             Constraint | System | AltFragment | LoopFragment | Actor | ActorLifeline | VerticalSwimlane | HorizontalSwimlane | NetworkZone => (self.bg.r(), self.bg.g(), self.bg.b()),
             // network pictures get soft colours of their own
-            Firewall | WebFirewall => (254, 222, 212),
+            Firewall | WebFirewall | Ids => (254, 222, 212),
             Cloud => (236, 243, 252),
             // mind maps: a warm central topic, pale blue topics
             CentralTopic => (255, 214, 150),
             Topic => (226, 239, 255),
-            Router | Switch | Hub | Server | LoadBalancer | Pc | Laptop | Phone | AccessPoint | Storage | Database | Person => (214, 232, 252),
+            Router | Switch | Hub | Server | LoadBalancer | Pc | Laptop | Phone | Tablet | Printer | AccessPoint | IpCamera | Storage | Database | Person => (214, 232, 252),
             _ => (self.shape_fill.r(), self.shape_fill.g(), self.shape_fill.b()),
         };
         if self.dark {
@@ -482,6 +482,37 @@ fn draw_device(painter: &Painter, kind: ShapeKind, r: Rect, fill: Color32, strok
                 painter.line_segment([Pos2::new(c.x - rad, c.y), Pos2::new(c.x + rad, c.y)], thin);
             }
         }
+        Ids => {
+            // a box with a shield holding a watching eye: detects (and blocks) attacks
+            painter.rect(r, 4.0 * z, fill, stroke, StrokeKind::Middle);
+            let (cx, sw, top, bot) = (r.center().x, r.height() * 0.36, r.top() + r.height() * 0.12, r.bottom() - r.height() * 0.1);
+            let mid = top + (bot - top) * 0.55;
+            let mut shield = vec![Pos2::new(cx - sw, top), Pos2::new(cx + sw, top), Pos2::new(cx + sw, mid)];
+            for i in 1..12 {
+                let t = i as f32 / 12.0;
+                shield.push(Pos2::new(cx + sw * (1.0 - t), mid + (bot - mid) * (t * PI / 2.0).sin()));
+            }
+            shield.push(Pos2::new(cx, bot));
+            for i in 1..12 {
+                let t = i as f32 / 12.0;
+                shield.push(Pos2::new(cx - sw * t, mid + (bot - mid) * ((1.0 - t) * PI / 2.0).sin()));
+            }
+            shield.push(Pos2::new(cx - sw, mid));
+            painter.add(epaint::Shape::convex_polygon(shield, Color32::WHITE, thin));
+            let ec = Pos2::new(cx, top + (bot - top) * 0.42);
+            let (erx, ery) = (sw * 0.7, sw * 0.36);
+            let upper: Vec<Pos2> = (0..=16).map(|i| {
+                let a = PI + i as f32 / 16.0 * PI;
+                Pos2::new(ec.x + erx * a.cos(), ec.y + ery * a.sin())
+            }).collect();
+            let lower: Vec<Pos2> = (0..=16).map(|i| {
+                let a = i as f32 / 16.0 * PI;
+                Pos2::new(ec.x + erx * a.cos(), ec.y + ery * a.sin())
+            }).collect();
+            painter.add(epaint::Shape::line(upper, thin));
+            painter.add(epaint::Shape::line(lower, thin));
+            painter.circle_filled(ec, (ery * 0.7).max(1.0), ink);
+        }
         LoadBalancer => {
             painter.rect(r, 4.0 * z, fill, stroke, StrokeKind::Middle);
             let head = (3.0 * z).max(1.5);
@@ -513,6 +544,42 @@ fn draw_device(painter: &Painter, kind: ShapeKind, r: Rect, fill: Color32, strok
             let scr = Rect::from_min_max(Pos2::new(r.left() + r.width() * 0.14, r.top() + r.height() * 0.12), Pos2::new(r.right() - r.width() * 0.14, r.bottom() - r.height() * 0.2));
             painter.rect_stroke(scr, 1.0, thin, StrokeKind::Middle);
             painter.circle_stroke(Pos2::new(r.center().x, r.bottom() - r.height() * 0.1), (r.width() * 0.08).max(1.0), thin);
+        }
+        Tablet => {
+            painter.rect(r, 4.0 * z, fill, stroke, StrokeKind::Middle);
+            let scr = Rect::from_min_max(Pos2::new(r.left() + r.width() * 0.1, r.top() + r.height() * 0.08), Pos2::new(r.right() - r.width() * 0.1, r.bottom() - r.height() * 0.16));
+            painter.rect_stroke(scr, 1.0, thin, StrokeKind::Middle);
+            painter.circle_stroke(Pos2::new(r.center().x, r.bottom() - r.height() * 0.08), (r.width() * 0.05).max(1.0), thin);
+        }
+        Printer => {
+            // paper in at the top, the body with a light, printed paper out at the bottom
+            let body = Rect::from_min_max(Pos2::new(r.left(), r.top() + r.height() * 0.28), Pos2::new(r.right(), r.top() + r.height() * 0.74));
+            let paper_in = Rect::from_min_max(Pos2::new(r.left() + r.width() * 0.22, r.top()), Pos2::new(r.right() - r.width() * 0.22, body.top()));
+            painter.rect(paper_in, 0.0, Color32::WHITE, thin, StrokeKind::Middle);
+            painter.rect(body, 3.0 * z, fill, stroke, StrokeKind::Middle);
+            let slot_y = body.top() + body.height() * 0.68;
+            painter.line_segment([Pos2::new(r.left() + r.width() * 0.16, slot_y), Pos2::new(r.right() - r.width() * 0.16, slot_y)], thin);
+            painter.circle_filled(Pos2::new(body.right() - body.width() * 0.1, body.top() + body.height() * 0.3), (1.8 * z).max(1.0), Color32::from_rgb(60, 170, 90));
+            let out = Rect::from_min_max(Pos2::new(r.left() + r.width() * 0.2, slot_y), Pos2::new(r.right() - r.width() * 0.2, r.bottom()));
+            painter.rect(out, 0.0, Color32::WHITE, thin, StrokeKind::Middle);
+            for k in 1..=2 {
+                let y = body.bottom() + (r.bottom() - body.bottom()) * k as f32 / 3.0;
+                painter.line_segment([Pos2::new(out.left() + out.width() * 0.15, y), Pos2::new(out.right() - out.width() * 0.15, y)], thin);
+            }
+        }
+        IpCamera => {
+            // a camera body tilted down, its lens in front, on a bracket from the wall
+            let (w, h) = (r.width(), r.height());
+            let at = |x: f32, y: f32| Pos2::new(r.left() + w * x, r.top() + h * y);
+            let body = vec![at(0.18, 0.12), at(0.92, 0.3), at(0.84, 0.66), at(0.1, 0.48)];
+            painter.add(epaint::Shape::convex_polygon(body, fill, stroke));
+            let lens = vec![at(0.92, 0.3), at(1.0, 0.34), at(0.94, 0.62), at(0.84, 0.66)];
+            painter.add(epaint::Shape::convex_polygon(lens, fill.gamma_multiply(0.7), stroke));
+            painter.circle_filled(at(0.3, 0.3), (1.8 * z).max(1.0), Color32::from_rgb(220, 60, 60));
+            // bracket: from under the body down and back to a wall plate
+            painter.line_segment([at(0.42, 0.56), at(0.36, 0.84)], stroke);
+            painter.line_segment([at(0.36, 0.84), at(0.06, 0.84)], stroke);
+            painter.line_segment([at(0.04, 0.68), at(0.04, 1.0)], stroke);
         }
         AccessPoint => {
             let bx = Rect::from_min_max(Pos2::new(r.left(), r.top() + r.height() * 0.6), r.max);
@@ -1190,7 +1257,7 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             stick_figure(painter, r, stroke);
             name_below(painter);
         }
-        k @ (Router | Switch | Hub | Server | Firewall | WebFirewall | LoadBalancer | Pc | Laptop | Phone | AccessPoint | Storage | Database | Person) => {
+        k @ (Router | Switch | Hub | Server | Firewall | WebFirewall | Ids | LoadBalancer | Pc | Laptop | Phone | Tablet | Printer | AccessPoint | IpCamera | Storage | Database | Person) => {
             draw_device(painter, k, r, fill, stroke, z);
             if !look.icon {
                 name_below(painter);
@@ -2058,7 +2125,7 @@ pub fn has_name_below(k: ShapeKind) -> bool {
     use ShapeKind::*;
     matches!(
         k,
-        Port | ProvidedInterface | RequiredInterface | Actor | Initial | Final | ActivityFinal | FlowFinal | ExitPoint | EntryPoint | Terminate | Junction | AcceptTimeEvent | Router | Switch | Hub | Server | Firewall | WebFirewall | LoadBalancer | Pc | Laptop | Phone | AccessPoint | Storage | Database | Person
+        Port | ProvidedInterface | RequiredInterface | Actor | Initial | Final | ActivityFinal | FlowFinal | ExitPoint | EntryPoint | Terminate | Junction | AcceptTimeEvent | Router | Switch | Hub | Server | Firewall | WebFirewall | Ids | LoadBalancer | Pc | Laptop | Phone | Tablet | Printer | AccessPoint | IpCamera | Storage | Database | Person
     )
 }
 

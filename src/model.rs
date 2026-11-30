@@ -146,11 +146,15 @@ pub enum ShapeKind {
     Server,
     Firewall,
     WebFirewall,
+    Ids,
     LoadBalancer,
     Pc,
     Laptop,
     Phone,
+    Tablet,
+    Printer,
     AccessPoint,
+    IpCamera,
     Storage,
     Database,
     Person,
@@ -220,6 +224,10 @@ impl ShapeKind {
             Hub => (64.0, 30.0),
             Server => (44.0, 64.0),
             Firewall | WebFirewall => (60.0, 48.0),
+            Ids => (60.0, 44.0),
+            Tablet => (44.0, 56.0),
+            Printer => (58.0, 46.0),
+            IpCamera => (56.0, 40.0),
             LoadBalancer => (64.0, 40.0),
             Pc => (56.0, 50.0),
             Laptop => (60.0, 44.0),
@@ -276,7 +284,7 @@ impl ShapeKind {
     /// Network device pictures (name drawn below them).
     pub fn is_network_device(self) -> bool {
         use ShapeKind::*;
-        matches!(self, Router | Switch | Hub | Server | Firewall | WebFirewall | LoadBalancer | Pc | Laptop | Phone | AccessPoint | Storage | Database | Person)
+        matches!(self, Router | Switch | Hub | Server | Firewall | WebFirewall | Ids | LoadBalancer | Pc | Laptop | Phone | Tablet | Printer | AccessPoint | IpCamera | Storage | Database | Person)
     }
 
     /// Small pseudo nodes whose name is shown beside them, not inside.
@@ -310,11 +318,15 @@ impl ShapeKind {
                 | Server
                 | Firewall
                 | WebFirewall
+                | Ids
                 | LoadBalancer
                 | Pc
                 | Laptop
                 | Phone
+                | Tablet
+                | Printer
                 | AccessPoint
+                | IpCamera
                 | Storage
                 | Database
                 | Person
