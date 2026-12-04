@@ -11,6 +11,8 @@
 //!                            ask the AI agent (as set in the AI Assistant) to draw or change
 //!                            the first diagram, save the result and exit without a window;
 //!                            the agent's reply goes to <out.umlp>.txt
+//!   --mcp-stdio              pass MCP messages between standard input/output and the MCP
+//!                            server of the running window (Application Options > MCP Server)
 
 mod ai;
 mod app;
@@ -27,6 +29,7 @@ mod offscreen;
 mod print;
 mod render;
 mod seq;
+mod mcp;
 mod settings;
 mod update;
 
@@ -39,6 +42,7 @@ fn main() -> eframe::Result<()> {
     let mut start_diagram: Option<usize> = None;
     let mut ai_request: Option<String> = None;
     let mut ai_out: Option<PathBuf> = None;
+    let mut mcp_stdio = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -46,10 +50,16 @@ fn main() -> eframe::Result<()> {
             "--new" => empty = true,
             "--ai" => ai_request = args.next(),
             "--ai-out" => ai_out = args.next().map(PathBuf::from),
+            "--mcp-stdio" => mcp_stdio = true,
             "--diagram" => start_diagram = args.next().and_then(|n| n.parse().ok()),
             other if !other.starts_with("--") => open = Some(PathBuf::from(other)),
             _ => {}
         }
+    }
+
+    if mcp_stdio {
+        mcp::stdio_bridge(settings::Settings::load().mcp_port);
+        return Ok(());
     }
 
     if let (Some(req), Some(out)) = (ai_request, ai_out) {

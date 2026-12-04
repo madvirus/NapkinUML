@@ -35,6 +35,9 @@ pub struct Settings {
     pub check_updates: bool,
     /// A version the person chose to skip ("" = none): it is not offered again.
     pub skip_version: String,
+    /// MCP server: let AI tools (Claude Code...) draw in this window over http://127.0.0.1:<port>/mcp.
+    pub mcp_enabled: bool,
+    pub mcp_port: u16,
 }
 
 impl Default for Settings {
@@ -62,6 +65,8 @@ impl Default for Settings {
             export_format: "png".into(),
             check_updates: true,
             skip_version: String::new(),
+            mcp_enabled: false,
+            mcp_port: 7823,
         }
     }
 }

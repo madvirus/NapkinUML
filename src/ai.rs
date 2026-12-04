@@ -77,7 +77,7 @@ fn find_program(name: &str) -> Option<PathBuf> {
 // ---------- the request ----------
 
 /// Drop empty and default-looking fields so the diagram sent to the agent stays short.
-fn compact(v: &Value) -> Value {
+pub(crate) fn compact(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
             let mut o = Map::new();
@@ -126,6 +126,20 @@ fn kinds_table() -> String {
     s
 }
 
+/// The diagram JSON format: fields, layout rules and the kinds each diagram allows
+/// (shared by the AI Assistant's request and the MCP server).
+pub fn format_guide() -> String {
+    let mut p = String::from(
+        "\
+Shape fields: id (number, unique), kind, x, y (top-left corner, pixels, y grows downwards), w, h, name, stereotype, attributes (list of text lines, e.g. \"-name : String\"; ERD columns like \"PK id : int\" or \"name : varchar(50)\"; state lines like \"entry / start()\"), operations (list of lines, e.g. \"+total() : double\"), fill (optional [r, g, b, 255]).\n\
+Connector fields: id (number, unique), kind, from (shape id), to (shape id), name, from_label and to_label (multiplicities or roles such as \"1\", \"0..*\"), arrow_end true to show the navigability arrow on an association; for sequence-diagram messages also y (the message's vertical position). A note's Anchor connector goes from the Note to the shape it describes.\n\n\
+Layout rules: shapes must not overlap (except containment); leave 60-120 px between shapes; make shapes large enough for their text (about 7 px per character, 18 px per line plus 30 px for the name). To put shapes inside a Package, Component, Node, Device, ExecutionEnvironment, System, Instance, swimlane or fragment, place them fully inside its rectangle. Sequence diagrams: Lifeline or ActorLifeline shapes side by side at y = 40, about 140 px apart, tall enough to hold all messages (h 300 or more); messages (Message, AsyncMessage, ReturnMessage, CreateMessage) go between lifelines with y starting at 110 and growing by about 40 in time order. Activity and state diagrams flow top to bottom from the Initial node. Network diagrams: device shapes (Router, Switch, Firewall, Server, Database, Pc, Person...) are small pictures, about 60 x 50, with the name drawn below them, so leave about 40 px under each; put the devices of one segment (LAN, DMZ, VLAN) inside a NetworkZone; use Link for cables and Wireless for wireless connections. Note and Text shapes may hold several lines separated by \\n.\n\n\
+Diagram kinds, with the shape and connector kinds each allows (use exactly these names):\n",
+    );
+    p.push_str(&kinds_table());
+    p
+}
+
 /// Everything the agent needs for one request.
 pub fn build_prompt(project: Option<&Project>, active: Option<&Diagram>, history: &[(bool, String)], attachments: &[(String, String)], request: &str) -> String {
     let mut p = String::new();
@@ -135,13 +149,9 @@ Do not use any tools, do not read or write files and do not run commands: just a
 Answer with exactly ONE JSON object and nothing else (no explanation around it):\n\
 {\"reply\": \"<one or two short sentences to the person, in the person's language>\", \"diagram\": {\"kind\": \"<diagram kind>\", \"name\": \"<diagram name>\", \"new\": false, \"shapes\": [...], \"connectors\": [...]}}\n\
 Leave \"diagram\" out when nothing on the diagram should change (for example, a question).\n\
-\"diagram\" is the WHOLE diagram after the change: repeat every shape and connector that stays (with the same id), change what was asked, add new ones with new ids, and leave out the ones to delete. Set \"new\": true (and a kind and name) to make a separate new diagram instead of changing the open one; do that when the person asks for a new diagram or when no diagram is open, or when the kind of diagram asked for differs from the open one.\n\n\
-Shape fields: id (number, unique), kind, x, y (top-left corner, pixels, y grows downwards), w, h, name, stereotype, attributes (list of text lines, e.g. \"-name : String\"; ERD columns like \"PK id : int\" or \"name : varchar(50)\"; state lines like \"entry / start()\"), operations (list of lines, e.g. \"+total() : double\"), fill (optional [r, g, b, 255]).\n\
-Connector fields: id (number, unique), kind, from (shape id), to (shape id), name, from_label and to_label (multiplicities or roles such as \"1\", \"0..*\"), arrow_end true to show the navigability arrow on an association; for sequence-diagram messages also y (the message's vertical position). A note's Anchor connector goes from the Note to the shape it describes.\n\n\
-Layout rules: shapes must not overlap (except containment); leave 60-120 px between shapes; make shapes large enough for their text (about 7 px per character, 18 px per line plus 30 px for the name). To put shapes inside a Package, Component, Node, Device, ExecutionEnvironment, System, Instance, swimlane or fragment, place them fully inside its rectangle. Sequence diagrams: Lifeline or ActorLifeline shapes side by side at y = 40, about 140 px apart, tall enough to hold all messages (h 300 or more); messages (Message, AsyncMessage, ReturnMessage, CreateMessage) go between lifelines with y starting at 110 and growing by about 40 in time order. Activity and state diagrams flow top to bottom from the Initial node. Network diagrams: device shapes (Router, Switch, Firewall, Server, Database, Pc, Person...) are small pictures, about 60 x 50, with the name drawn below them, so leave about 40 px under each; put the devices of one segment (LAN, DMZ, VLAN) inside a NetworkZone; use Link for cables and Wireless for wireless connections. Note and Text shapes may hold several lines separated by \\n.\n\n\
-Diagram kinds, with the shape and connector kinds each allows (use exactly these names):\n",
+\"diagram\" is the WHOLE diagram after the change: repeat every shape and connector that stays (with the same id), change what was asked, add new ones with new ids, and leave out the ones to delete. Set \"new\": true (and a kind and name) to make a separate new diagram instead of changing the open one; do that when the person asks for a new diagram or when no diagram is open, or when the kind of diagram asked for differs from the open one.\n\n",
     );
-    p.push_str(&kinds_table());
+    p.push_str(&format_guide());
     if let Some(pr) = project {
         let others: Vec<String> = pr.diagrams.iter().filter(|d| Some(d.id) != active.map(|a| a.id)).map(|d| format!("{} ({:?})", d.name, d.kind)).collect();
         if !others.is_empty() {
@@ -406,7 +416,7 @@ fn overlay(base: Option<Value>, item: &Map<String, Value>) -> Map<String, Value>
     m
 }
 
-fn kind_from(v: Option<&Value>) -> Option<DiagramKind> {
+pub(crate) fn kind_from(v: Option<&Value>) -> Option<DiagramKind> {
     let s = v?.as_str()?.replace([' ', '-', '_'], "").to_lowercase();
     let s = s.trim_end_matches("diagram");
     DiagramKind::ALL.into_iter().find(|k| format!("{k:?}").to_lowercase() == s || (s == "entityrelationship" && *k == DiagramKind::Erd) || (s == "state" && *k == DiagramKind::StateMachine))

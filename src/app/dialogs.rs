@@ -199,6 +199,9 @@ impl UmlApp {
 
     pub(super) fn app_options_dialog(&mut self, ctx: &egui::Context) {
         let lang = self.settings.language;
+        // what the MCP server is doing now (as last applied)
+        let mcp_running = self.mcp.as_ref().map(|m| m.port);
+        let mcp_error = self.mcp_error.clone();
         let Some(dlg) = self.app_opts.as_mut() else { return };
         let t = |s: &'static str| tr(lang, s);
         let mut open = true;
@@ -216,7 +219,7 @@ impl UmlApp {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(130.0);
-                        for (i, p) in ["General", "Diagramming", "Appearance"].iter().enumerate() {
+                        for (i, p) in ["General", "Diagramming", "Appearance", "MCP Server"].iter().enumerate() {
                             ui.selectable_value(&mut dlg.page, i, t(p));
                         }
                     });
@@ -261,7 +264,7 @@ impl UmlApp {
                                 ui.checkbox(&mut s.snap, t("Snap shapes to grid"));
                                 ui.checkbox(&mut s.palette_labels, t("Show labels in diagram toolbar"));
                             }
-                            _ => {
+                            2 => {
                                 egui::Grid::new("app_look").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
                                     ui.label(t("Theme"));
                                     ui.horizontal(|ui| {
@@ -286,6 +289,52 @@ impl UmlApp {
                                     ui.add(egui::DragValue::new(&mut s.text_size).range(8.0..=24.0).speed(0.2));
                                     ui.end_row();
                                 });
+                            }
+                            _ => {
+                                ui.checkbox(&mut s.mcp_enabled, t("Enable MCP server"));
+                                egui::Grid::new("app_mcp").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
+                                    ui.label(t("Port"));
+                                    ui.add_enabled(s.mcp_enabled, egui::DragValue::new(&mut s.mcp_port).range(1024..=65535));
+                                    ui.end_row();
+                                    ui.label(t("Status"));
+                                    match (&mcp_error, mcp_running) {
+                                        (Some(e), _) => {
+                                            ui.colored_label(Color32::from_rgb(200, 90, 40), format!("{}: {e}", t("Could not start")));
+                                        }
+                                        (None, Some(port)) => {
+                                            ui.label(format!("{} (127.0.0.1:{port})", t("Running")));
+                                        }
+                                        (None, None) => {
+                                            ui.label(t("Stopped"));
+                                        }
+                                    }
+                                    ui.end_row();
+                                });
+                                ui.add_space(4.0);
+                                ui.add(egui::Label::new(egui::RichText::new(t("AI tools such as Claude Code connect to NapkinUML while it is running: they read your project folder themselves and draw the diagrams in this window.")).weak()).wrap());
+                                ui.add_space(4.0);
+                                let url = format!("http://127.0.0.1:{}/mcp", s.mcp_port);
+                                let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "NapkinUML".into());
+                                let stdio = serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "napkinuml": { "command": exe, "args": ["--mcp-stdio"] } } })).unwrap_or_default();
+                                let rows = [
+                                    (t("Address"), url.clone()),
+                                    (t("Claude Code (run in your project folder)"), format!("claude mcp add --transport http napkinuml {url}")),
+                                    (t("Tools that start a program (stdio)"), stdio),
+                                ];
+                                for (label, text) in rows {
+                                    ui.horizontal(|ui| {
+                                        ui.label(label);
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button(t("Copy")).clicked() {
+                                                ui.ctx().copy_text(text.clone());
+                                            }
+                                        });
+                                    });
+                                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.add(egui::Label::new(egui::RichText::new(&text).monospace()).selectable(true).wrap());
+                                    });
+                                }
                             }
                         }
                     });
@@ -312,6 +361,7 @@ impl UmlApp {
             self.settings.save();
             self.apply_theme(ctx);
             self.fonts.request_refresh();
+            self.mcp_sync(ctx);
         }
         if esc && !ok {
             cancel = true;

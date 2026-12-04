@@ -96,6 +96,56 @@ impl UmlApp {
         }
     }
 
+    /// Put a diagram given as JSON (the AI Assistant's answer, or an MCP tool call) into the
+    /// project: change the open diagram, or make and open a new one. Undo takes it back;
+    /// `source` starts the status bar message.
+    pub(super) fn apply_diagram_value(&mut self, d: &serde_json::Value, source: &str) -> Result<crate::ai::Applied, String> {
+        let lang = self.settings.language;
+        if self.project.is_none() {
+            self.new_project();
+        }
+        // the open diagram's state before the change goes on the undo list
+        if self.active.is_some() {
+            self.checkpoint();
+        }
+        let active = self.active;
+        match crate::ai::apply(self.project.as_mut().unwrap(), active, d) {
+            Ok(done) => {
+                if done.created && active.is_some() {
+                    // a new diagram: the open one did not change
+                    self.undo.pop();
+                }
+                if done.created {
+                    if let (Some(f), Some(p)) = (self.current_folder, self.project.as_mut()) {
+                        if p.folder(f).is_some() {
+                            if let Some(dm) = p.diagram_mut(done.diagram) {
+                                dm.folder = Some(f);
+                            }
+                        }
+                    }
+                    self.open_diagram(done.diagram);
+                } else if let Some((_, dm)) = self.undo.last() {
+                    // nothing changed: don't keep an empty undo step
+                    if self.diag().map(|x| x.shapes.len() == dm.shapes.len() && serde_json::to_string(x).ok() == serde_json::to_string(dm).ok()).unwrap_or(false) {
+                        self.undo.pop();
+                    }
+                }
+                self.clear_selection();
+                self.editing = None;
+                self.dirty = true;
+                self.fonts.request_refresh();
+                self.status = format!("{source}: {} {} · {} {}", done.shapes, tr(lang, "elements"), done.connectors, tr(lang, "connectors"));
+                Ok(done)
+            }
+            Err(e) => {
+                if self.active.is_some() {
+                    self.undo.pop();
+                }
+                Err(e)
+            }
+        }
+    }
+
     /// Show the agent's answer and put its diagram on the canvas (undo takes it back).
     fn ai_answer(&mut self, result: Result<String, String>) {
         let lang = self.settings.language;
@@ -109,48 +159,13 @@ impl UmlApp {
         let reply = crate::ai::parse_reply(&text);
         let mut message = reply.message.clone();
         if let Some(d) = reply.diagram {
-            if self.project.is_none() {
-                self.new_project();
-            }
-            // the open diagram's state before the change goes on the undo list
-            if self.active.is_some() {
-                self.checkpoint();
-            }
-            let active = self.active;
-            let result = crate::ai::apply(self.project.as_mut().unwrap(), active, &d);
-            match result {
-                Ok(done) => {
-                    if done.created && active.is_some() {
-                        // a new diagram: the open one did not change
-                        self.undo.pop();
-                    }
-                    if done.created {
-                        if let (Some(f), Some(p)) = (self.current_folder, self.project.as_mut()) {
-                            if p.folder(f).is_some() {
-                                if let Some(dm) = p.diagram_mut(done.diagram) {
-                                    dm.folder = Some(f);
-                                }
-                            }
-                        }
-                        self.open_diagram(done.diagram);
-                    } else if let Some((_, dm)) = self.undo.last() {
-                        // nothing changed: don't keep an empty undo step
-                        if self.diag().map(|x| x.shapes.len() == dm.shapes.len() && serde_json::to_string(x).ok() == serde_json::to_string(dm).ok()).unwrap_or(false) {
-                            self.undo.pop();
-                        }
-                    }
-                    self.clear_selection();
-                    self.dirty = true;
-                    self.fonts.request_refresh();
-                    self.status = format!("AI: {} {} · {} {}", done.shapes, tr(lang, "elements"), done.connectors, tr(lang, "connectors"));
+            match self.apply_diagram_value(&d, "AI") {
+                Ok(_) => {
                     if message.is_empty() {
                         message = tr(lang, "The diagram was updated.").to_string();
                     }
                 }
                 Err(e) => {
-                    if self.active.is_some() {
-                        self.undo.pop();
-                    }
                     message = if message.is_empty() { e } else { format!("{message}\n({e})") };
                 }
             }

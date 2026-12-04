@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 mod project;
 mod ai_panel;
+mod mcp_host;
 mod font_state;
 mod updater;
 mod edit;
@@ -141,6 +142,10 @@ pub struct UmlApp {
     show_left: bool,
     show_property: bool,
     ai: AiPanel,
+    /// The MCP server for AI tools, while it runs (Application Options > MCP Server).
+    mcp: Option<crate::mcp::Server>,
+    /// Why the MCP server could not start (for example, the port is taken).
+    mcp_error: Option<String>,
     update: UpdateState,
     show_toolbar: bool,
     show_palette: bool,
@@ -252,6 +257,8 @@ impl UmlApp {
             show_left: true,
             show_property: true,
             ai: AiPanel::new(),
+            mcp: None,
+            mcp_error: None,
             update: UpdateState::Idle,
             show_toolbar: true,
             show_palette: true,
@@ -317,6 +324,7 @@ impl UmlApp {
             app.apply_nav(NavAction::NewFolder(None));
         }
         app.ai_test_hooks();
+        app.mcp_sync(&cc.egui_ctx);
         // for checking the hidden left pane in pictures: NAPKINUML_HIDE_LEFT=1
         if std::env::var("NAPKINUML_HIDE_PROPERTY").is_ok() {
             app.show_property = false;
@@ -520,6 +528,7 @@ impl eframe::App for UmlApp {
             egui::SidePanel::left("left").default_width(225.0).min_width(160.0).show(ctx, |ui| self.left_pane(ui));
         }
         self.ai_poll(ctx);
+        self.mcp_poll();
         if self.ai.show {
             egui::SidePanel::right("ai").default_width(320.0).min_width(240.0).show(ctx, |ui| self.ai_pane(ui));
         }
