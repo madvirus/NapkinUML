@@ -8,12 +8,20 @@ pub(super) struct AiPanel {
     agents: Vec<crate::ai::Found>,
     chat: Vec<(bool, String)>,
     input: String,
+    /// Files to send with the next request (read when it is sent).
+    attachments: Vec<std::path::PathBuf>,
     job: Option<crate::ai::Job>,
 }
 
 impl AiPanel {
     pub(super) fn new() -> Self {
-        AiPanel { show: false, agents: crate::ai::detect(), chat: vec![], input: String::new(), job: None }
+        AiPanel { show: false, agents: crate::ai::detect(), chat: vec![], input: String::new(), attachments: vec![], job: None }
+    }
+
+    fn attach(&mut self, path: std::path::PathBuf) {
+        if path.is_file() && !self.attachments.contains(&path) {
+            self.attachments.push(path);
+        }
     }
 
     /// The agent chosen in the panel, if it can run.
@@ -55,9 +63,21 @@ impl UmlApp {
             self.ai.chat.push((false, tr(self.settings.language, "No AI agent is set. Install Claude Code, Codex CLI, Gemini CLI or Ollama, or set a custom command.").to_string()));
             return;
         };
-        let prompt = crate::ai::build_prompt(self.project.as_ref(), self.diag(), &self.ai.chat, &request);
-        self.ai.chat.push((true, request));
+        let mut files = vec![];
+        for path in &self.ai.attachments {
+            match crate::ai::read_attachment(path) {
+                Ok(f) => files.push(f),
+                Err(e) => {
+                    self.ai.chat.push((false, format!("{}: {e}", tr(self.settings.language, "Could not read the file"))));
+                    return;
+                }
+            }
+        }
+        let prompt = crate::ai::build_prompt(self.project.as_ref(), self.diag(), &self.ai.chat, &files, &request);
+        let shown = if files.is_empty() { request } else { format!("{request}\n{}", files.iter().map(|(n, _)| format!("📎 {n}")).collect::<Vec<_>>().join("  ")) };
+        self.ai.chat.push((true, shown));
         self.ai.input.clear();
+        self.ai.attachments.clear();
         self.ai.job = Some(crate::ai::start(agent, self.settings.ai_model.clone(), prompt));
     }
 
@@ -199,6 +219,14 @@ impl UmlApp {
             ui.colored_label(Color32::from_rgb(200, 90, 40), t("No AI agent was found on this computer. Install Claude Code, Codex CLI, Gemini CLI or Ollama, or set a custom command."));
         }
         ui.separator();
+        // files dropped on the pane are attached to the next request
+        let pane = ui.max_rect();
+        let (dropped, over) = ui.ctx().input(|i| (i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect::<Vec<_>>(), i.pointer.latest_pos().map(|p| pane.contains(p)).unwrap_or(false)));
+        if over {
+            for p in dropped {
+                self.ai.attach(p);
+            }
+        }
         // the request box sits at the bottom, the conversation fills the rest
         egui::TopBottomPanel::bottom("ai_input").show_separator_line(false).show_inside(ui, |ui| {
             ui.add_space(4.0);
@@ -211,6 +239,21 @@ impl UmlApp {
                     }
                 });
             }
+            if !self.ai.attachments.is_empty() {
+                let mut remove = None;
+                ui.horizontal_wrapped(|ui| {
+                    for (i, p) in self.ai.attachments.iter().enumerate() {
+                        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        ui.label(format!("📎 {name}")).on_hover_text(p.display().to_string());
+                        if ui.small_button("×").on_hover_text(t("Remove")).clicked() {
+                            remove = Some(i);
+                        }
+                    }
+                });
+                if let Some(i) = remove {
+                    self.ai.attachments.remove(i);
+                }
+            }
             let r = ui.add(
                 egui::TextEdit::multiline(&mut self.ai.input)
                     .desired_rows(3)
@@ -222,6 +265,13 @@ impl UmlApp {
                 let can = self.ai.job.is_none() && !self.ai.input.trim().is_empty();
                 if ui.add_enabled(can, egui::Button::new(t("Send"))).clicked() || (send_key && can) {
                     self.ai_send();
+                }
+                if ui.add_enabled(self.ai.job.is_none(), egui::Button::new(format!("📎 {}", t("Attach file")))).on_hover_text(t("Attach Markdown or text files to the request (or drop them here)")).clicked() {
+                    if let Some(paths) = rfd::FileDialog::new().add_filter("Markdown / Text", &["md", "markdown", "txt"]).add_filter("*", &["*"]).pick_files() {
+                        for p in paths {
+                            self.ai.attach(p);
+                        }
+                    }
                 }
                 ui.weak(t("Ctrl+Enter sends · Undo takes a change back"));
             });

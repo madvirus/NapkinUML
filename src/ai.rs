@@ -127,7 +127,7 @@ fn kinds_table() -> String {
 }
 
 /// Everything the agent needs for one request.
-pub fn build_prompt(project: Option<&Project>, active: Option<&Diagram>, history: &[(bool, String)], request: &str) -> String {
+pub fn build_prompt(project: Option<&Project>, active: Option<&Diagram>, history: &[(bool, String)], attachments: &[(String, String)], request: &str) -> String {
     let mut p = String::new();
     p.push_str(
         "You are the drawing assistant inside NapkinUML, a UML diagram editor. The person asks, in plain words and in any language, to draw a diagram, change the open one, or asks a question about it.\n\
@@ -162,8 +162,33 @@ Diagram kinds, with the shape and connector kinds each allows (use exactly these
             p.push_str(&format!("{}: {}\n", if *user { "Person" } else { "Assistant" }, text));
         }
     }
+    if !attachments.is_empty() {
+        p.push_str("\nFiles the person attached (use them as the source for the request):\n");
+        for (name, text) in attachments {
+            p.push_str(&format!("--- {name} ---\n{}\n--- end of {name} ---\n", text.trim_end()));
+        }
+    }
     p.push_str(&format!("\nThe person's request:\n{request}\n"));
     p
+}
+
+/// Largest part of an attached file sent to the agent.
+pub const ATTACH_LIMIT: usize = 200 * 1024;
+
+/// Read a file the person attached: (file name, text), cut to [`ATTACH_LIMIT`] bytes.
+pub fn read_attachment(path: &std::path::Path) -> Result<(String, String), String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.display().to_string());
+    let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
+    let mut text = String::from_utf8_lossy(&bytes).to_string();
+    if text.len() > ATTACH_LIMIT {
+        let mut cut = ATTACH_LIMIT;
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        text.truncate(cut);
+        text.push_str("\n[truncated]");
+    }
+    Ok((name, text))
 }
 
 // ---------- running the agent ----------
@@ -529,7 +554,7 @@ pub fn headless(settings: &crate::settings::Settings, request: &str, input: Opti
         Agent::Known(found.iter().find(|f| f.id == settings.ai_agent).or_else(|| found.first()).cloned().ok_or("No AI agent was found on this computer.")?)
     };
     let active = project.diagrams.first().map(|d| d.id);
-    let prompt = build_prompt(Some(&project), active.and_then(|id| project.diagram(id)), &[], request);
+    let prompt = build_prompt(Some(&project), active.and_then(|id| project.diagram(id)), &[], &[], request);
     let text = run(agent, &settings.ai_model, &prompt, &AtomicBool::new(false))?;
     let reply = parse_reply(&text);
     let mut msg = reply.message.clone();
