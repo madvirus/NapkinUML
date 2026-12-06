@@ -131,7 +131,7 @@ fn kinds_table() -> String {
 pub fn format_guide() -> String {
     let mut p = String::from(
         "\
-Shape fields: id (number, unique), kind, x, y (top-left corner, pixels, y grows downwards), w, h, name, stereotype, attributes (list of text lines, e.g. \"-name : String\"; ERD columns like \"PK id : int\" or \"name : varchar(50)\"; state lines like \"entry / start()\"), operations (list of lines, e.g. \"+total() : double\"), fill (optional [r, g, b, 255]).\n\
+Shape fields: id (number, unique), kind, x, y (top-left corner, pixels, y grows downwards), w, h, name, stereotype (a string, or a list of strings for several), attributes (list of text lines, e.g. \"-name : String\"; ERD columns like \"PK id : int\" or \"name : varchar(50)\"; state lines like \"entry / start()\"), operations (list of lines, e.g. \"+total() : double\"), fill (optional [r, g, b, 255]).\n\
 Connector fields: id (number, unique), kind, from (shape id), to (shape id), name, from_label and to_label (multiplicities or roles such as \"1\", \"0..*\"), arrow_end true to show the navigability arrow on an association; for sequence-diagram messages also y (the message's vertical position). A note's Anchor connector goes from the Note to the shape it describes.\n\n\
 Layout rules: shapes must not overlap (except containment); leave 60-120 px between shapes; make shapes large enough for their text (about 7 px per character, 18 px per line plus 30 px for the name). To put shapes inside a Package, Component, Node, Device, ExecutionEnvironment, System, Instance, swimlane or fragment, place them fully inside its rectangle. Sequence diagrams: Lifeline or ActorLifeline shapes side by side at y = 40, about 140 px apart, tall enough to hold all messages (h 300 or more); messages (Message, AsyncMessage, ReturnMessage, CreateMessage) go between lifelines with y starting at 110 and growing by about 40 in time order. Activity and state diagrams flow top to bottom from the Initial node. Network diagrams: device shapes (Router, Switch, Firewall, Server, Database, Pc, Person...) are small pictures, about 60 x 50, with the name drawn below them, so leave about 40 px under each; put the devices of one segment (LAN, DMZ, VLAN) inside a NetworkZone; use Link for cables and Wireless for wireless connections. Note and Text shapes may hold several lines separated by \\n.\n\n\
 Diagram kinds, with the shape and connector kinds each allows (use exactly these names):\n",
@@ -489,8 +489,15 @@ pub fn apply(project: &mut Project, active: Option<u64>, d: &Value) -> Result<Ap
                 m.insert(list.into(), json!(s.split('\n').collect::<Vec<_>>()));
             }
         }
-        if m.get("stereotype").map(|s| !s.is_string()).unwrap_or(false) {
-            m.remove("stereotype");
+        // one stereotype as a string, several as a list of strings; anything else is dropped
+        match m.get("stereotype").cloned() {
+            None | Some(Value::String(_)) => {}
+            Some(Value::Array(v)) => {
+                m.insert("stereotype".into(), json!(v.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>()));
+            }
+            Some(_) => {
+                m.remove("stereotype");
+            }
         }
         if let Ok(s) = serde_json::from_value::<Shape>(Value::Object(m)) {
             shapes.push(s);

@@ -261,7 +261,15 @@ impl UmlApp {
             }
             if (!s.kind.is_pseudo() || s.kind == ShapeKind::Actor || s.kind.is_network_device()) && s.kind != ShapeKind::Text {
                 ui.label(tr(lang, "Stereotype"));
-                if ui.add(egui::TextEdit::singleline(&mut s.stereotype).desired_width(f32::INFINITY)).changed() {
+                // one stereotype per line; blank lines stay while typing and go when the box is left
+                let mut text = s.stereotypes.join("\n");
+                let resp = ui.add(egui::TextEdit::multiline(&mut text).desired_rows(1).desired_width(f32::INFINITY)).on_hover_text(tr(lang, "One item per line."));
+                if resp.changed() {
+                    s.stereotypes = if text.is_empty() { vec![] } else { text.split('\n').map(|l| l.to_string()).collect() };
+                    field_changed = Some(2);
+                }
+                if resp.lost_focus() && s.stereotypes.iter().any(|l| l.trim() != l || l.is_empty()) {
+                    s.stereotypes = s.stereotypes.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
                     field_changed = Some(2);
                 }
                 ui.end_row();

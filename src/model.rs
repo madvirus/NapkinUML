@@ -571,8 +571,10 @@ pub struct Shape {
     pub w: f32,
     pub h: f32,
     pub name: String,
-    #[serde(default)]
-    pub stereotype: String,
+    /// The user's stereotypes, shown together as «a, b». Saved under "stereotype": as a plain
+    /// string when there is one (as files from before several were allowed), as a list otherwise.
+    #[serde(default, rename = "stereotype", with = "stereotype_list")]
+    pub stereotypes: Vec<String>,
     #[serde(default)]
     pub attributes: Vec<String>,
     #[serde(default)]
@@ -1099,7 +1101,7 @@ impl Shape {
             w,
             h,
             name: String::new(),
-            stereotype: String::new(),
+            stereotypes: Vec::new(),
             attributes: Vec::new(),
             operations: Vec::new(),
             fill: None,
@@ -1331,6 +1333,34 @@ pub struct Connector {
     pub from_label_offset: (f32, f32),
     #[serde(default, skip_serializing_if = "zero_pair")]
     pub to_label_offset: (f32, f32),
+}
+
+/// A shape's stereotypes on disk: one string (every file from before several were allowed, and
+/// still what one or none is saved as, so older versions open them) or a list of strings.
+mod stereotype_list {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(Option<String>),
+        Many(Vec<String>),
+    }
+
+    pub fn serialize<S: Serializer>(v: &[String], s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            [] => "".serialize(s),
+            [one] => one.serialize(s),
+            many => many.serialize(s),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+        Ok(match OneOrMany::deserialize(d)? {
+            OneOrMany::One(s) => s.filter(|s| !s.trim().is_empty()).into_iter().collect(),
+            OneOrMany::Many(v) => v,
+        })
+    }
 }
 
 fn zero_pair(v: &(f32, f32)) -> bool {
@@ -2152,6 +2182,30 @@ pub fn shift_lane_contents(dm: &mut Diagram, lane: &Shape, from: f32, delta: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereotypes_read_old_files_and_save_one_as_a_string() {
+        let read = |st: serde_json::Value| {
+            let mut v = serde_json::to_value(Shape::new(1, ShapeKind::Class, 0.0, 0.0, 100.0, 60.0)).unwrap();
+            v["stereotype"] = st;
+            serde_json::from_value::<Shape>(v).unwrap().stereotypes
+        };
+        // files from before several stereotypes were allowed
+        assert_eq!(read(serde_json::json!("entity")), vec!["entity"]);
+        assert_eq!(read(serde_json::json!("")), Vec::<String>::new());
+        assert_eq!(read(serde_json::Value::Null), Vec::<String>::new());
+        assert_eq!(read(serde_json::json!(["entity", "table"])), vec!["entity", "table"]);
+        let mut v = serde_json::to_value(Shape::new(1, ShapeKind::Class, 0.0, 0.0, 100.0, 60.0)).unwrap();
+        v.as_object_mut().unwrap().remove("stereotype");
+        assert!(serde_json::from_value::<Shape>(v).unwrap().stereotypes.is_empty());
+        // none or one is still saved as a string, so older versions open the file
+        let mut s = Shape::new(1, ShapeKind::Class, 0.0, 0.0, 100.0, 60.0);
+        assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!(""));
+        s.stereotypes = vec!["entity".into()];
+        assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!("entity"));
+        s.stereotypes = vec!["entity".into(), "table".into()];
+        assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!(["entity", "table"]));
+    }
 
     #[test]
     fn timeline_events_drop_to_their_axis() {

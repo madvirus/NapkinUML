@@ -1,6 +1,6 @@
 [package]
 name = "napkin-uml"
-version = "0.5.2"
+version = "0.5.3-SNAPSHOT"
 edition = "2021"
 description = "A simple UML diagram editor"
 license = "MIT OR Apache-2.0"

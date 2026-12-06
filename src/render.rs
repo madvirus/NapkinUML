@@ -181,10 +181,12 @@ fn text_width_f(ctx: &egui::Context, text: &str, font: FontId) -> f32 {
     ctx.fonts(|f| f.layout_no_wrap(text.to_string(), font, Color32::WHITE).size().x)
 }
 
-/// The keyword shown above a shape's name («interface»...), or the user's stereotype.
-pub fn keyword(shape: &Shape, opts: &ProjectOptions) -> Option<String> {
-    if !shape.stereotype.trim().is_empty() {
-        return if opts.show_stereotypes { Some(format!("«{}»", shape.stereotype.trim())) } else { None };
+/// The lines shown above a shape's name, top to bottom: its keyword («interface»...), or the
+/// user's stereotypes, each in its own guillemets on its own line. Empty when there are none.
+pub fn keywords(shape: &Shape, opts: &ProjectOptions) -> Vec<String> {
+    let user: Vec<String> = shape.stereotypes.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| format!("«{s}»")).collect();
+    if !user.is_empty() {
+        return if opts.show_stereotypes { user } else { vec![] };
     }
     use ShapeKind::*;
     let k = match shape.kind {
@@ -196,9 +198,18 @@ pub fn keyword(shape: &Shape, opts: &ProjectOptions) -> Option<String> {
         Artifact => "artifact",
         DeploymentSpecification => "deployment spec",
         DbView => "view",
-        _ => return None,
+        _ => return vec![],
     };
-    Some(format!("«{k}»"))
+    vec![format!("«{k}»")]
+}
+
+/// Draws the keyword lines downwards from `y` (their top), centred on `x`; returns the y below them.
+fn draw_keywords(painter: &Painter, look: &Look, kws: &[String], x: f32, mut y: f32, lh: f32, font: &FontId, color: Color32) -> f32 {
+    for k in kws {
+        text_at(painter, look, Pos2::new(x, y), Align2::CENTER_TOP, k, font.clone(), color);
+        y += lh * 0.9;
+    }
+    y
 }
 
 fn visible_attributes(shape: &Shape, opts: &ProjectOptions) -> bool {
@@ -223,7 +234,7 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
         Class | Interface | Enumeration | Instance | Entity | DbView | State => {
             let mut w = text_width(ctx, &shape.name, ts) + 24.0;
             let mut h = 8.0 + lh;
-            if let Some(k) = keyword(shape, opts) {
+            for k in keywords(shape, opts) {
                 w = w.max(text_width(ctx, &k, ts * 0.9) + 24.0);
                 h += lh * 0.9;
             }
@@ -247,10 +258,12 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
         }
         Component | Artifact | DeploymentSpecification | Action | ObjectNode | SendSignal | AcceptEvent => {
             let mut w = text_width(ctx, &shape.name, ts) + 44.0;
-            if let Some(k) = keyword(shape, opts) {
-                w = w.max(text_width(ctx, &k, ts * 0.9) + 44.0);
+            let kws = keywords(shape, opts);
+            for k in &kws {
+                w = w.max(text_width(ctx, k, ts * 0.9) + 44.0);
             }
-            Vec2::new(w, lh * 2.0 + 8.0)
+            // room for one keyword line is already there; each more needs its own
+            Vec2::new(w, lh * 2.0 + 8.0 + kws.len().saturating_sub(1) as f32 * lh * 0.9)
         }
         UseCase => Vec2::new(text_width(ctx, &shape.name, ts).min(220.0) * 1.2 + 30.0, lh * 2.5),
         Text => {
@@ -1040,18 +1053,16 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             painter.rect(r, radius, fill, stroke, StrokeKind::Middle);
             let mut y = r.top() + 4.0 * z;
             let is_entity = matches!(shape.kind, Entity | DbView);
-            let kw = keyword(shape, opts);
-            let header_h = 8.0 * z + lh + if kw.is_some() { lh * 0.9 } else { 0.0 } + if is_entity { 4.0 * z } else { 0.0 };
+            let kws = keywords(shape, opts);
+            let kw_h = kws.len() as f32 * lh * 0.9;
+            let header_h = 8.0 * z + lh + kw_h + if is_entity { 4.0 * z } else { 0.0 };
             let simple_state = shape.kind == State && shape.attributes.is_empty();
             if simple_state {
                 // a simple state shows its name in the middle
-                let block = lh + if kw.is_some() { lh * 0.9 } else { 0.0 };
+                let block = lh + kw_h;
                 y = r.center().y - block / 2.0 - 1.0 * z;
             }
-            if let Some(k) = &kw {
-                text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, k, fk.clone(), tc);
-                y += lh * 0.9;
-            }
+            y = draw_keywords(painter, look, &kws, r.center().x, y, lh, &fk, tc);
             let name = shape.name.clone();
             let nr = text_at(painter, look, Pos2::new(r.center().x, y + 1.0 * z), Align2::CENTER_TOP, &name, f.clone(), tc);
             if shape.kind == Instance && !look.icon && !name.is_empty() {
@@ -1095,11 +1106,7 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             let body = Rect::from_min_max(Pos2::new(r.left(), r.top() + tab_h), r.max);
             painter.rect(tab, 0.0, fill, stroke, StrokeKind::Middle);
             painter.rect(body, 0.0, fill, stroke, StrokeKind::Middle);
-            let mut y = body.top() + 6.0 * z;
-            if let Some(k) = keyword(shape, opts) {
-                text_at(painter, look, Pos2::new(body.center().x, y), Align2::CENTER_TOP, &k, fk.clone(), tc);
-                y += lh * 0.9;
-            }
+            let y = draw_keywords(painter, look, &keywords(shape, opts), body.center().x, body.top() + 6.0 * z, lh, &fk, tc);
             text_at(painter, look, Pos2::new(body.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
         Text => {
@@ -1181,14 +1188,13 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             }
             // a component holding other components shows its name at the top
             let tall = r.height() > 100.0 * z;
+            let kws = keywords(shape, opts);
             let mut y = if tall { r.top() + 8.0 * z } else { r.center().y - lh / 2.0 };
-            if let Some(k) = keyword(shape, opts) {
-                if !tall {
-                    y -= lh * 0.45;
-                }
-                text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, &k, fk.clone(), tc);
-                y += lh * 0.9;
+            if !tall {
+                // keywords and name together, centred
+                y -= kws.len() as f32 * lh * 0.45;
             }
+            let y = draw_keywords(painter, look, &kws, r.center().x, y, lh, &fk, tc);
             text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
         ProvidedInterface => {
@@ -1228,11 +1234,7 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             painter.add(epaint::Shape::convex_polygon(top, shade(fill, 0.93), stroke));
             painter.add(epaint::Shape::convex_polygon(side, shade(fill, 0.85), stroke));
             painter.rect(front, 0.0, fill, stroke, StrokeKind::Middle);
-            let mut y = front.top() + 6.0 * z;
-            if let Some(k) = keyword(shape, opts) {
-                text_at(painter, look, Pos2::new(front.center().x, y), Align2::CENTER_TOP, &k, fk.clone(), tc);
-                y += lh * 0.9;
-            }
+            let y = draw_keywords(painter, look, &keywords(shape, opts), front.center().x, front.top() + 6.0 * z, lh, &fk, tc);
             text_at(painter, look, Pos2::new(front.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
         Artifact | DeploymentSpecification => {
@@ -1245,12 +1247,9 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
                 vec![o, Pos2::new(o.x + iw - fold, o.y), Pos2::new(o.x + iw, o.y + fold), Pos2::new(o.x + iw, o.y + ih), Pos2::new(o.x, o.y + ih)],
                 Stroke::new(stroke.width * 0.8, line),
             ));
-            let mut y = r.center().y - lh / 2.0;
-            if let Some(k) = keyword(shape, opts) {
-                y -= lh * 0.45;
-                text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, &k, fk.clone(), tc);
-                y += lh * 0.9;
-            }
+            let kws = keywords(shape, opts);
+            let y = r.center().y - lh / 2.0 - kws.len() as f32 * lh * 0.45;
+            let y = draw_keywords(painter, look, &kws, r.center().x, y, lh, &fk, tc);
             text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
         Actor => {
@@ -2416,7 +2415,7 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
                 w,
                 h,
                 name: String::new(),
-                stereotype: String::new(),
+                stereotypes: vec![],
                 attributes: if kind.has_attributes() && kind != ShapeKind::State { vec![String::new()] } else { vec![] },
                 operations: vec![],
                 fill: None,
@@ -2489,9 +2488,9 @@ pub fn compartments(shape: &Shape, opts: &ProjectOptions, look: &Look) -> Option
     }
     let look = shape_look(shape, look);
     let lh = line_height(&look);
-    let kw = keyword(shape, opts).is_some();
+    let kw_n = keywords(shape, opts).len() as f32;
     let is_entity = matches!(shape.kind, Entity | DbView);
-    let header = 8.0 + lh + if kw { lh * 0.9 } else { 0.0 } + if is_entity { 4.0 } else { 0.0 };
+    let header = 8.0 + lh + kw_n * lh * 0.9 + if is_entity { 4.0 } else { 0.0 };
     let mut y = header;
     let mut attr = None;
     if visible_attributes(shape, opts) && (shape.kind != State || !shape.attributes.is_empty()) {

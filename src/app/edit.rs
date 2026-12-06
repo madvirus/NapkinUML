@@ -67,7 +67,7 @@ impl UmlApp {
             w,
             h,
             name: if kind.is_swimlane() { String::new() } else { name.clone() },
-            stereotype: String::new(),
+            stereotypes: vec![],
             attributes,
             operations: vec![],
             fill: None,
