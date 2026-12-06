@@ -6,6 +6,8 @@ NapkinUML은 개인적으로 사용하려고 생성한 UML 다이어그램 에�
 
 > 천재적인 개발자들이 냅킨에 세상을 바꾸는 설계를 그렸다는 전설같은 얘기를 기념하기 위해 이름을 'NapkinUML'로 지었습니다.
 
+설치시 뜨는 보안 관련 경고창 처리는 하단의 '설치' 내용 참고해주세요.
+
 ## 지원 다이어그램
 
 UML 9종:
@@ -19,7 +21,7 @@ UML 9종:
 * 오브젝트 다이어그램
 * 패키지 다이어그램
 
-기타 4종:
+기타 5종:
 * ER 다이어그램
 * 네트워크 다이어그램
 * 마인드맵
@@ -50,12 +52,26 @@ UML 9종:
 *관계도*
 ![relation diagram](docs/napkinuml-relation.png)
 
-## 실험 기능: AI 어시스턴스
+## 실험 기능
+
+### AI 어시스턴스
 로컬에 설치한 AI 에이전트를 이용해서 다이어그램 제작을 도움 받을 수 있습니다.
 
-![AI assistance](docs/napkin-ai-assistance.png)
+![AI assistance](docs/napkinuml-ai-assistance.png)
 
 AI 에이전트(Claude Code, Codex CLI, Gemini CLI, Ollama 등)는 NapkinUML에 포함되어 있지 않습니다. 사용자가 직접 설치한 프로그램을 실행하며, 각 프로그램의 라이선스와 이용 약관을 따릅니다.
+
+### MCP
+
+NapkinUML을 MCP 서버로 사용할 수 있습니다. Claude Code 같은 도구에서 실행중인 NapkinUML에 연결해서 다이어그램을 그릴 수 있습니다.
+
+![AI MCP](docs/napkinuml-ai-mcp.png)
+
+
+### 공유 세션
+동일 네트워크(LAN, VPN 등) 환경에서 세션을 공유하고 함께 그리는 기능입니다. NapkinUML 자체가 서버가 되며, 다른 NapkinUML에서 클라이언트로 연결해서 화면을 같이 보면서 공동작업을 할 수 있습니다.
+
+![session sharing](docs/napkinuml-session-sharing.png)
 
 ## 설치
 
