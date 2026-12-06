@@ -76,6 +76,26 @@ impl DiagramKind {
             DiagramKind::MindMap => "Shows one central topic with the ideas that branch out of it, and their sub-ideas. Right-click a topic (or use the Properties pane) to put markers on it: a colour tag, a priority, task progress and symbols. Select a topic and press Tab to add a sub-topic, Enter to add a sibling topic (or click Add Sub-topic / Add Topic at the bottom of the palette, or in the topic's right-click menu). The central topic picks the structure (mind map, logic chart or org chart); topics are placed automatically, and a dragged topic joins the topic it is dropped next to. The small circle beside a topic (or Ctrl+/) folds and unfolds its sub-topics. While typing a topic's name, Shift+Enter starts a new line. A topic's shape (capsule, rounded box or underline), border colour and border line (solid, dashed or none) are set in its properties.",
         }
     }
+
+    /// The New Diagram dialog's description in Korean.
+    pub fn description_ko(self) -> &'static str {
+        match self {
+            DiagramKind::Class => "시스템의 클래스와 그 속성, 오퍼레이션, 그리고 클래스 사이의 관계를 보여줍니다.",
+            DiagramKind::Component => "컴포넌트들이 어떻게 연결되어 더 큰 컴포넌트나 소프트웨어 시스템을 이루는지 보여줍니다.",
+            DiagramKind::Deployment => "하드웨어 노드와 그 위에 배치된 소프트웨어 아티팩트를 보여줍니다.",
+            DiagramKind::UseCase => "시스템의 액터와 액터가 참여하는 Use Case를 보여줍니다.",
+            DiagramKind::Sequence => "객체들이 라이프라인을 따라 메시지를 주고받으며 시간 순서대로 상호작용하는 모습을 보여줍니다.",
+            DiagramKind::StateMachine => "객체의 상태와 상태 사이의 전이를 보여줍니다.",
+            DiagramKind::Activity => "액션, 분기, 병렬 흐름으로 이루어진 작업의 흐름을 보여줍니다. 스윔레인으로 나눌 수도 있습니다.",
+            DiagramKind::Object => "어느 한 시점의 클래스 인스턴스와 인스턴스 사이의 링크를 보여줍니다.",
+            DiagramKind::Package => "패키지와 패키지 사이의 의존, 임포트, 병합 관계를 보여줍니다.",
+            DiagramKind::Erd => "데이터베이스 테이블과 그 컬럼, 그리고 테이블 사이의 관계를 보여줍니다.",
+            DiagramKind::Network => "네트워크 장비(라우터, 스위치, 방화벽, 서버, PC, 전화기 등)와 장비가 속한 네트워크 영역, 그리고 장비 사이의 연결을 보여줍니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter로 줄바꿈).",
+            DiagramKind::Timeline => "시간축을 따라 사건을 보여주며, 축은 가로 또는 세로로 그립니다. 축의 눈금 이름은 한 줄에 하나씩 입력합니다(빈 줄은 이름 없는 눈금이 되므로 2021년 1월, 2021년 7월… 무엇이든 쓸 수 있습니다). 축의 방향과 모양(눈금이 있는 선, 띠, 화살표 블록)도 고를 수 있습니다. 각 Event는 이름표이고, 이름표에서 내려온 선이 축의 해당 위치에 닿으며 끝에 깃발, 점, 핀, 마일스톤 마름모를 표시하거나 아무것도 표시하지 않습니다. Event를 축을 따라 끌면 위치가 바뀌고, 축에서 멀어지게 끌면 선이 길어집니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter).",
+            DiagramKind::Relationship => "사람, 장소, 사물과 그 사이의 관계를 보여줍니다. 가계도, 이야기의 등장인물, 사건의 용의자와 목격자 관계 등에 씁니다. 노드는 둥근 사각형, 사각형, 원 중에서 고를 수 있고(프로퍼티 창에서 변경), 어느 노드에나 그림을 넣을 수 있습니다(프로퍼티 > 그림 선택...; 그러면 이름은 그림 아래로 갑니다). 노드 사이의 선은 실선, 점선, 화살표, 점선 화살표, 양방향 화살표이며 이름을 붙일 수 있습니다. 그룹은 라벨이 붙은 영역으로, 안에 든 노드를 함께 옮깁니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter).",
+            DiagramKind::MindMap => "하나의 중심 토픽과 거기서 뻗어 나간 생각, 그리고 그 하위 생각들을 보여줍니다. 토픽을 오른쪽 클릭하거나 프로퍼티 창에서 색 태그, 우선순위, 작업 진행률, 기호 같은 마커를 붙일 수 있습니다. 토픽을 선택하고 Tab을 누르면 하위 토픽이, Enter를 누르면 같은 수준의 토픽이 추가됩니다(팔레트 아래쪽이나 토픽의 오른쪽 클릭 메뉴의 하위 토픽 추가 / 토픽 추가로도 할 수 있습니다). 구조(마인드맵, 논리 흐름도, 조직도)는 중심 토픽에서 고르며, 토픽은 자동으로 배치되고 끌어다 놓은 토픽은 가까운 토픽 아래로 들어갑니다. 토픽 옆의 작은 원(또는 Ctrl+/)으로 하위 토픽을 접고 펼칩니다. 토픽 이름을 입력하는 중에 Shift+Enter를 누르면 줄이 바뀝니다. 토픽의 모양(캡슐, 둥근 사각형, 밑줄), 테두리 색, 테두리 선(실선, 점선, 없음)은 프로퍼티에서 정합니다.",
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]

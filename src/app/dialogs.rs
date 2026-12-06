@@ -145,7 +145,7 @@ impl UmlApp {
                     ui.vertical(|ui| {
                         ui.set_width(300.0);
                         ui.label(egui::RichText::new(tr(lang, kind.label())).heading());
-                        ui.label(kind.description());
+                        ui.label(if lang.resolved() == crate::i18n::Language::Korean { kind.description_ko() } else { kind.description() });
                         ui.add_space(8.0);
                         // a tiny preview of the toolbox
                         ui.horizontal_wrapped(|ui| {
