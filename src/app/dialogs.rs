@@ -53,6 +53,7 @@ impl UmlApp {
         self.update_dialogs(ctx);
         self.confirm_dialogs(ctx);
         self.about_dialog(ctx);
+        self.collab_dialog(ctx);
     }
 
     /// Help > About NapkinUML: the icon, the version, the licence and the project's site.

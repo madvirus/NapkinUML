@@ -29,6 +29,7 @@ mod offscreen;
 mod print;
 mod render;
 mod seq;
+mod collab;
 mod mcp;
 mod settings;
 mod update;

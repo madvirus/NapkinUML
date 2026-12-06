@@ -6,6 +6,10 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Act {
     ToggleAi,
+    SessionHost,
+    SessionJoin,
+    SessionInfo,
+    SessionLeave,
     New,
     Open,
     OpenNewWindow,
@@ -187,6 +191,18 @@ impl UmlApp {
             a("Print...", Some(&SC_PRINT), has_diagram, Act::Print),
             a("Project Properties...", None, has_project, Act::ProjectProperties),
             MItem::Sep,
+            MItem::Sub {
+                label: t("Shared Session"),
+                enabled: true,
+                items: vec![
+                    a("Host Session...", None, has_project && !self.in_session(), Act::SessionHost),
+                    a("Join Session...", None, !self.in_session(), Act::SessionJoin),
+                    MItem::Sep,
+                    a("Session Info...", None, self.in_session(), Act::SessionInfo),
+                    a(if self.collab.as_ref().is_some_and(|c| c.hosting()) { "End Session" } else { "Leave Session" }, None, self.in_session(), Act::SessionLeave),
+                ],
+            },
+            MItem::Sep,
             a("Close Project", None, has_project, Act::CloseProject),
             a("Exit", None, true, Act::Exit),
         ];
@@ -196,8 +212,8 @@ impl UmlApp {
             a("New Diagram...", Some(&SC_NEW_DIAGRAM), true, Act::NewDiagramDlg),
             MItem::Sub { label: t("New"), enabled: true, items: kinds },
             MItem::Sep,
-            a("Undo", Some(&SC_UNDO), !self.undo.is_empty(), Act::Undo),
-            a("Redo", Some(&SC_REDO), !self.redo.is_empty(), Act::Redo),
+            a("Undo", Some(&SC_UNDO), self.can_undo(), Act::Undo),
+            a("Redo", Some(&SC_REDO), self.can_redo(), Act::Redo),
             MItem::Sep,
             a("Cut", Some(&sc(Modifiers::COMMAND, Key::X)), has_shapes, Act::Cut),
             a("Copy", Some(&sc(Modifiers::COMMAND, Key::C)), has_shapes, Act::Copy),
@@ -360,6 +376,10 @@ impl UmlApp {
             Act::AppOptions => self.app_opts = Some(AppOptionsDlg { s: self.settings.clone(), page: 0 }),
             Act::ProjectOptions => self.open_project_options(1),
             Act::About => self.about_open = true,
+            Act::SessionHost => self.open_host_dialog(),
+            Act::SessionJoin => self.open_join_dialog(),
+            Act::SessionInfo => self.collab_dlg = Some(CollabDlg::Info),
+            Act::SessionLeave => self.leave_session(),
         }
     }
 
@@ -644,10 +664,10 @@ impl UmlApp {
                 self.save();
             }
             ui.separator();
-            if b(ui, "⟲", "Undo", !self.undo.is_empty()) {
+            if b(ui, "⟲", "Undo", self.can_undo()) {
                 self.undo();
             }
-            if b(ui, "⟳", "Redo", !self.redo.is_empty()) {
+            if b(ui, "⟳", "Redo", self.can_redo()) {
                 self.redo();
             }
             ui.separator();

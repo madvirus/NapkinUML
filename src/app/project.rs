@@ -30,6 +30,7 @@ impl UmlApp {
     }
 
     pub(super) fn new_project(&mut self) {
+        self.leave_session();
         self.project = Some(Project::new("Untitled"));
         self.path = None;
         self.dirty = false;
@@ -128,7 +129,12 @@ impl UmlApp {
     }
 
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
+        let session_next = self.session_next_id();
         let Some(p) = self.project.as_mut() else { return false };
+        // Hosting: never save an id counter behind ids already handed out to guests.
+        if let Some(n) = session_next {
+            p.next_id = p.next_id.max(n);
+        }
         if p.name == "Untitled" {
             if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                 p.name = stem.to_string();
@@ -187,6 +193,7 @@ impl UmlApp {
         let loaded = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Project>(&t).map_err(|e| e.to_string()));
         match loaded {
             Ok(mut p) => {
+                self.leave_session();
                 p.repair_ids();
                 let first = p.diagrams.first().map(|d| d.id);
                 self.project = Some(p);
@@ -216,6 +223,7 @@ impl UmlApp {
     }
 
     pub(super) fn close_project(&mut self) {
+        self.leave_session();
         self.project = None;
         self.path = None;
         self.dirty = false;
@@ -254,6 +262,7 @@ impl UmlApp {
 
     /// The example project with one diagram of every type.
     pub(super) fn open_example(&mut self) {
+        self.leave_session();
         self.project = Some(Project::sample());
         self.path = None;
         self.tabs.clear();
@@ -297,6 +306,7 @@ impl UmlApp {
     }
 
     pub(super) fn checkpoint(&mut self) {
+        self.checkpoints += 1;
         let Some(id) = self.active else { return };
         if let Some(d) = self.diag().cloned() {
             self.undo.push((id, d));
@@ -318,6 +328,9 @@ impl UmlApp {
     }
 
     pub(super) fn undo(&mut self) {
+        if self.in_session() {
+            return self.collab_undo(false);
+        }
         if let Some((id, d)) = self.undo.pop() {
             if let Some(p) = self.project.as_mut() {
                 if let Some(cur) = p.diagram_mut(id) {
@@ -332,6 +345,9 @@ impl UmlApp {
     }
 
     pub(super) fn redo(&mut self) {
+        if self.in_session() {
+            return self.collab_undo(true);
+        }
         if let Some((id, d)) = self.redo.pop() {
             if let Some(p) = self.project.as_mut() {
                 if let Some(cur) = p.diagram_mut(id) {

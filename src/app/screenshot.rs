@@ -355,7 +355,8 @@ impl UmlApp {
                 self.shot = Some(Shot::Check(path.clone()));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             }
-            if *frames > 900 {
+            // a safety stop in case the picture never comes (later for long NAPKINUML_PLAY scripts)
+            if *frames > 900u32.max(at.saturating_add(300)) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             ctx.request_repaint();

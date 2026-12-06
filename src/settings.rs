@@ -38,6 +38,16 @@ pub struct Settings {
     /// MCP server: let AI tools (Claude Code...) draw in this window over http://127.0.0.1:<port>/mcp.
     pub mcp_enabled: bool,
     pub mcp_port: u16,
+    /// Shared sessions: the name others see ("" = the computer's user name).
+    pub session_name: String,
+    /// The colour others see this window's cursor and selection in.
+    pub session_color: Option<[u8; 3]>,
+    /// The port a hosted session listens on.
+    pub session_port: u16,
+    /// The last session address joined ("host" or "host:port").
+    pub session_addr: String,
+    /// Hosting a saved project: save it every minute while it has changes.
+    pub session_autosave: bool,
 }
 
 impl Default for Settings {
@@ -67,6 +77,11 @@ impl Default for Settings {
             skip_version: String::new(),
             mcp_enabled: false,
             mcp_port: 7823,
+            session_name: String::new(),
+            session_color: None,
+            session_port: crate::collab::DEFAULT_PORT,
+            session_addr: String::new(),
+            session_autosave: true,
         }
     }
 }

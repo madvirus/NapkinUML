@@ -143,6 +143,7 @@ impl UmlApp {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect;
         self.canvas_rect = rect;
+        self.pointer_diag = None;
         let look = self.look();
         painter.rect_filled(rect, 0.0, look.background());
         if self.fit_request {
@@ -163,6 +164,9 @@ impl UmlApp {
         let opts = self.project.as_ref().unwrap().options.clone();
         let view = self.view();
         let cam = Cam { origin: rect.min, pan: view.pan, zoom: view.zoom };
+        if self.active.is_some() {
+            self.pointer_diag = resp.hover_pos().map(|p| cam.to_diagram(p));
+        }
 
         // grid
         if view.show_grid && self.shot.is_none() && self.active.is_some() {
@@ -295,6 +299,8 @@ impl UmlApp {
                 render::draw_selection(&painter, &cam, s, &look);
             }
         }
+        // others in a shared session: what they selected and where their pointer is
+        self.draw_peers(&painter, &cam, &d, &screen);
         // the selected activation: outlined, with a handle at its top and bottom
         if let Some((r, top, bottom)) = self.bar_handles(&d, &cam) {
             painter.rect_stroke(r.expand(2.0), 0.0, Stroke::new(1.5_f32, look.accent()), StrokeKind::Middle);

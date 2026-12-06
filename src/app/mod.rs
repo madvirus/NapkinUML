@@ -31,6 +31,7 @@ mod inline_edit;
 mod mindmap;
 mod dialogs;
 mod screenshot;
+mod collab;
 use project::*;
 use ai_panel::AiPanel;
 use font_state::FontState;
@@ -44,6 +45,7 @@ use conn_pick::*;
 use inline_edit::*;
 use dialogs::*;
 use screenshot::Player;
+use collab::{Collab, CollabDlg};
 
 const FILE_EXT: &str = "umlp";
 /// Zoom limits from the original: Zoom In stops at 8.0 (v.ddp.j.bD), Zoom Out refuses 0.02 or less (v.ddp.j.bE).
@@ -146,6 +148,9 @@ pub struct UmlApp {
     mcp: Option<crate::mcp::Server>,
     /// Why the MCP server could not start (for example, the port is taken).
     mcp_error: Option<String>,
+    /// The shared session this window hosts or joined (Project > Shared Session).
+    collab: Option<Collab>,
+    collab_dlg: Option<CollabDlg>,
     update: UpdateState,
     show_toolbar: bool,
     show_palette: bool,
@@ -183,6 +188,10 @@ pub struct UmlApp {
     nav_by_type: bool,
     current_folder: Option<u64>,
     label_rects: Vec<(LabelTarget, Rect)>,
+    /// Where the pointer is over the open diagram (diagram units), for a shared session.
+    pointer_diag: Option<(f32, f32)>,
+    /// How many checkpoints were made: a shared session's undo steps begin at one.
+    checkpoints: u64,
     rename_focused: Option<u64>,
     /// Which tree rows the person opened or closed (others use their default).
     tree_open: HashMap<TreeKey, bool>,
@@ -259,6 +268,8 @@ impl UmlApp {
             ai: AiPanel::new(),
             mcp: None,
             mcp_error: None,
+            collab: None,
+            collab_dlg: None,
             update: UpdateState::Idle,
             show_toolbar: true,
             show_palette: true,
@@ -286,6 +297,8 @@ impl UmlApp {
             nav_by_type: false,
             current_folder: None,
             label_rects: vec![],
+            pointer_diag: None,
+            checkpoints: 0,
             rename_focused: None,
             tree_open: HashMap::new(),
             tree_sel: None,
@@ -504,6 +517,7 @@ impl eframe::App for UmlApp {
             ui.horizontal(|ui| {
                 ui.label(&self.status);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.collab_badge(ui);
                     if let Some(d) = self.diag() {
                         let lang = self.settings.language;
                         ui.label(format!("{}%", (self.view().zoom * 100.0).round()));
@@ -529,6 +543,7 @@ impl eframe::App for UmlApp {
         }
         self.ai_poll(ctx);
         self.mcp_poll();
+        self.collab_frame(ctx);
         if self.ai.show {
             egui::SidePanel::right("ai").default_width(320.0).min_width(240.0).show(ctx, |ui| self.ai_pane(ui));
         }
@@ -576,6 +591,8 @@ impl UmlApp {
                 let mut rename: Option<(u64, String)> = None;
                 for id in self.tabs.clone() {
                     let Some(d) = self.project.as_ref().and_then(|p| p.diagram(id)) else { continue };
+                    // people of a shared session looking at this diagram
+                    let peers = self.peers_in(id);
                     let name = d.name.clone();
                     let active = self.active == Some(id);
                     egui::Frame::NONE
@@ -590,6 +607,9 @@ impl UmlApp {
                                 }
                                 if r.double_clicked() {
                                     rename = Some((id, name.clone()));
+                                }
+                                for (color, who) in &peers {
+                                    ui.label(egui::RichText::new("●").color(*color).small()).on_hover_text(who);
                                 }
                                 if ui.small_button("×").clicked() {
                                     close = Some(id);

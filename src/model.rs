@@ -562,7 +562,7 @@ pub fn mind_parent(d: &Diagram, id: u64) -> Option<u64> {
     d.connectors.iter().find(|c| c.kind == ConnKind::Branch && c.to == id && c.from != id).map(|c| c.from)
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Shape {
     pub id: u64,
     pub kind: ShapeKind,
@@ -946,7 +946,7 @@ pub const BORDER_STYLES: [(u8, &str); 3] = [(BORDER_SOLID, "Solid"), (BORDER_DAS
 pub const REL_NODES: [(ShapeKind, &str); 3] = [(ShapeKind::RelRounded, "Rounded Box"), (ShapeKind::RelBox, "Box"), (ShapeKind::RelCircle, "Circle")];
 
 /// What a folded mind map topic keeps: the shapes below it and every line touching them.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Fold {
     pub shapes: Vec<Shape>,
     pub connectors: Vec<Connector>,
@@ -1278,7 +1278,7 @@ impl Shape {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Connector {
     pub id: u64,
     pub kind: ConnKind,
@@ -1354,7 +1354,7 @@ fn style_oblique() -> u8 {
     1
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Diagram {
     pub id: u64,
     pub name: String,
@@ -1379,7 +1379,7 @@ pub struct Diagram {
 }
 
 /// A folder for grouping diagrams; folders nest up to 3 levels.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Folder {
     pub id: u64,
     pub name: String,
@@ -1418,7 +1418,7 @@ pub enum ErdNotation {
 }
 
 /// Per-project diagramming options (Window > Project Options).
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProjectOptions {
     pub show_attributes: bool,
     pub show_operations: bool,
@@ -1495,7 +1495,7 @@ impl Default for ProjectOptions {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Project {
     pub name: String,
     #[serde(default)]
@@ -1508,6 +1508,10 @@ pub struct Project {
     #[serde(default)]
     pub options: ProjectOptions,
     pub next_id: u64,
+    /// In a shared session (`collab`), the id ranges the session host gave this window, used
+    /// before `next_id` so windows never hand out the same id. Not saved.
+    #[serde(skip)]
+    pub id_blocks: Vec<std::ops::Range<u64>>,
 }
 
 impl Project {
@@ -1520,13 +1524,35 @@ impl Project {
             folders: Vec::new(),
             options: ProjectOptions::default(),
             next_id: 1,
+            id_blocks: Vec::new(),
         }
     }
 
     pub fn fresh_id(&mut self) -> u64 {
+        while let Some(r) = self.id_blocks.first_mut() {
+            if r.start < r.end {
+                let id = r.start;
+                r.start += 1;
+                return id;
+            }
+            self.id_blocks.remove(0);
+        }
         let id = self.next_id;
         self.next_id += 1;
         id
+    }
+
+    /// Ids still left in the blocks a session host gave this window.
+    pub fn ids_left(&self) -> u64 {
+        self.id_blocks.iter().map(|r| r.end.saturating_sub(r.start)).sum()
+    }
+
+    /// Set aside `n` ids for another window of a shared session: `fresh_id` here never
+    /// returns them.
+    pub fn grant_ids(&mut self, n: u64) -> std::ops::Range<u64> {
+        let start = self.next_id;
+        self.next_id += n;
+        start..self.next_id
     }
 
     pub fn diagram(&self, id: u64) -> Option<&Diagram> {

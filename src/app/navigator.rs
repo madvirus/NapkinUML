@@ -621,7 +621,14 @@ impl UmlApp {
                     };
                     p.add(egui::Shape::convex_polygon(pts, text_color, Stroke::NONE));
                 }
+                let text_w = galley.size().x;
                 p.galley(Pos2::new(rect.left() + x_text, cy - galley.size().y / 2.0), galley, text_color);
+                // people of a shared session looking at this diagram
+                if let TreeKey::Diagram(_, did) = row.key {
+                    for (i, (color, _)) in self.peers_in(did).iter().enumerate() {
+                        p.circle_filled(Pos2::new(rect.left() + x_text + text_w + 9.0 + i as f32 * 10.0, cy), 3.5, *color);
+                    }
+                }
                 if selected && self.tree_reveal {
                     ui.scroll_to_rect(rect, None);
                 }
