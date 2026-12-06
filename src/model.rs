@@ -382,6 +382,15 @@ impl ShapeKind {
         matches!(self, Class | Interface)
     }
 
+    /// Box shapes that can carry tagged values, drawn in a compartment of their own.
+    pub fn has_tagged_values(self) -> bool {
+        use ShapeKind::*;
+        matches!(
+            self,
+            Class | Interface | Enumeration | Instance | Entity | DbView | State | Package | Subsystem | Component | Node | Device | ExecutionEnvironment | Artifact | DeploymentSpecification
+        )
+    }
+
     pub fn is_lifeline(self) -> bool {
         matches!(self, ShapeKind::Lifeline | ShapeKind::ActorLifeline)
     }
@@ -575,6 +584,9 @@ pub struct Shape {
     /// string when there is one (as files from before several were allowed), as a list otherwise.
     #[serde(default, rename = "stereotype", with = "stereotype_list")]
     pub stereotypes: Vec<String>,
+    /// The user's tagged values (name = value), shown in a compartment of their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tagged_values: Vec<TaggedValue>,
     #[serde(default)]
     pub attributes: Vec<String>,
     #[serde(default)]
@@ -1102,6 +1114,7 @@ impl Shape {
             h,
             name: String::new(),
             stereotypes: Vec::new(),
+            tagged_values: Vec::new(),
             attributes: Vec::new(),
             operations: Vec::new(),
             fill: None,
@@ -1333,6 +1346,54 @@ pub struct Connector {
     pub from_label_offset: (f32, f32),
     #[serde(default, skip_serializing_if = "zero_pair")]
     pub to_label_offset: (f32, f32),
+}
+
+/// A tagged value: a name with an optional value. `None` is a bare name ("author"), while
+/// `Some("")` is a name with "=" but nothing after it yet, so typed text comes back unchanged.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct TaggedValue {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+impl TaggedValue {
+    /// How it is drawn: "name = value", or the name alone.
+    pub fn display(&self) -> String {
+        match &self.value {
+            Some(v) => format!("{} = {}", self.name, v),
+            None => self.name.clone(),
+        }
+    }
+
+    /// Spaces trimmed from the name and the value.
+    pub fn trimmed(&self) -> TaggedValue {
+        TaggedValue { name: self.name.trim().to_string(), value: self.value.as_ref().map(|v| v.trim().to_string()) }
+    }
+}
+
+/// Tagged values from text with one "name=value" per line (split at the first "=").
+pub fn tagged_values_from_text(text: &str) -> Vec<TaggedValue> {
+    if text.is_empty() {
+        return vec![];
+    }
+    text.split('\n')
+        .map(|l| match l.split_once('=') {
+            Some((n, v)) => TaggedValue { name: n.to_string(), value: Some(v.to_string()) },
+            None => TaggedValue { name: l.to_string(), value: None },
+        })
+        .collect()
+}
+
+/// The text `tagged_values_from_text` reads back into the same list.
+pub fn tagged_values_to_text(tv: &[TaggedValue]) -> String {
+    tv.iter()
+        .map(|t| match &t.value {
+            Some(v) => format!("{}={}", t.name, v),
+            None => t.name.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A shape's stereotypes on disk: one string (every file from before several were allowed, and
@@ -2205,6 +2266,29 @@ mod tests {
         assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!("entity"));
         s.stereotypes = vec!["entity".into(), "table".into()];
         assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!(["entity", "table"]));
+    }
+
+    #[test]
+    fn tagged_values_text_round_trips() {
+        for text in ["", "author=kim", "author=\nversion", "a=b=c\n\n x = y "] {
+            assert_eq!(tagged_values_to_text(&tagged_values_from_text(text)), text);
+        }
+        let tv = tagged_values_from_text("author=kim\nfinal\nnote=a=b");
+        assert_eq!(tv[0], TaggedValue { name: "author".into(), value: Some("kim".into()) });
+        assert_eq!(tv[1], TaggedValue { name: "final".into(), value: None });
+        assert_eq!(tv[2].value.as_deref(), Some("a=b"));
+        assert_eq!(tv[0].display(), "author = kim");
+        assert_eq!(tv[1].display(), "final");
+    }
+
+    #[test]
+    fn tagged_values_are_left_out_of_files_when_empty() {
+        let mut s = Shape::new(1, ShapeKind::Class, 0.0, 0.0, 100.0, 60.0);
+        assert!(serde_json::to_value(&s).unwrap().get("tagged_values").is_none());
+        s.tagged_values = tagged_values_from_text("author=kim\nfinal");
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["tagged_values"], serde_json::json!([{ "name": "author", "value": "kim" }, { "name": "final" }]));
+        assert_eq!(serde_json::from_value::<Shape>(v).unwrap(), s);
     }
 
     #[test]

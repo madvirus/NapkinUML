@@ -223,6 +223,45 @@ fn visible_operations(shape: &Shape, opts: &ProjectOptions) -> bool {
     shape.kind.has_operations() && opts.show_operations && !shape.hide_operations
 }
 
+/// The tagged-value lines a shape shows in a compartment of their own; empty when it has
+/// none, and then there is no compartment at all.
+pub fn tagged_lines(shape: &Shape) -> Vec<String> {
+    if !shape.kind.has_tagged_values() {
+        return vec![];
+    }
+    shape.tagged_values.iter().map(|t| t.trimmed()).filter(|t| !t.name.is_empty()).map(|t| t.display()).collect()
+}
+
+/// Height of the tagged-value compartment for `n` lines of height `lh` (0 when there are none).
+fn tags_h(n: usize, lh: f32, z: f32) -> f32 {
+    if n == 0 {
+        0.0
+    } else {
+        8.0 * z + n as f32 * lh
+    }
+}
+
+/// Height (diagram units) of a shape's tagged-value compartment, at the bottom of the shape.
+pub fn tagged_height(shape: &Shape, look: &Look) -> f32 {
+    tags_h(tagged_lines(shape).len(), line_height(&shape_look(shape, look)), 1.0)
+}
+
+/// Draws the tagged-value compartment in the bottom `h` of the span `left..right` above
+/// `bottom`: a dividing line, then the lines left aligned.
+#[allow(clippy::too_many_arguments)]
+fn draw_tags(painter: &Painter, look: &Look, lines: &[String], left: f32, right: f32, bottom: f32, h: f32, lh: f32, z: f32, font: &FontId, color: Color32, stroke: Stroke) {
+    if lines.is_empty() {
+        return;
+    }
+    let top = bottom - h;
+    painter.line_segment([Pos2::new(left, top), Pos2::new(right, top)], stroke);
+    let mut y = top + 4.0 * z;
+    for l in lines {
+        text_at(painter, look, Pos2::new(left + 8.0 * z, y), Align2::LEFT_TOP, l, font.clone(), color);
+        y += lh;
+    }
+}
+
 /// Smallest size (diagram units) that fits the shape's text.
 pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look: &Look) -> Vec2 {
     use ShapeKind::*;
@@ -230,10 +269,14 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
     let text_width = |ctx: &egui::Context, t: &str, size: f32| text_width_f(ctx, t, font_id(look, size));
     let ts = look.text_size;
     let lh = line_height(look);
+    // the tagged-value compartment, under everything else
+    let tags = tagged_lines(shape);
+    let tag_h = tags_h(tags.len(), lh, 1.0);
+    let tag_w = tags.iter().map(|t| text_width(ctx, t, ts) + 24.0).fold(0.0, f32::max);
     match shape.kind {
         Class | Interface | Enumeration | Instance | Entity | DbView | State => {
-            let mut w = text_width(ctx, &shape.name, ts) + 24.0;
-            let mut h = 8.0 + lh;
+            let mut w = (text_width(ctx, &shape.name, ts) + 24.0).max(tag_w);
+            let mut h = 8.0 + lh + tag_h;
             for k in keywords(shape, opts) {
                 w = w.max(text_width(ctx, &k, ts * 0.9) + 24.0);
                 h += lh * 0.9;
@@ -257,13 +300,25 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
             Vec2::new(w.max(60.0), h)
         }
         Component | Artifact | DeploymentSpecification | Action | ObjectNode | SendSignal | AcceptEvent => {
-            let mut w = text_width(ctx, &shape.name, ts) + 44.0;
+            let mut w = (text_width(ctx, &shape.name, ts) + 44.0).max(tag_w);
             let kws = keywords(shape, opts);
             for k in &kws {
                 w = w.max(text_width(ctx, k, ts * 0.9) + 44.0);
             }
             // room for one keyword line is already there; each more needs its own
-            Vec2::new(w, lh * 2.0 + 8.0 + kws.len().saturating_sub(1) as f32 * lh * 0.9)
+            Vec2::new(w, lh * 2.0 + 8.0 + kws.len().saturating_sub(1) as f32 * lh * 0.9 + tag_h)
+        }
+        // these have no smallest size of their own; with tagged values they need room for them
+        Package | Subsystem | Node | Device | ExecutionEnvironment if !tags.is_empty() => {
+            // the package's tab or the node's top face
+            let extra = if matches!(shape.kind, Package | Subsystem) { 16.0 } else { 12.0 };
+            let kws = keywords(shape, opts);
+            let mut w = (text_width(ctx, &shape.name, ts) + 24.0).max(tag_w);
+            for k in &kws {
+                w = w.max(text_width(ctx, k, ts * 0.9) + 24.0);
+            }
+            let h = extra + 6.0 + kws.len() as f32 * lh * 0.9 + lh + 4.0 + tag_h;
+            Vec2::new(w + if extra == 12.0 { 12.0 } else { 0.0 }, h)
         }
         UseCase => Vec2::new(text_width(ctx, &shape.name, ts).min(220.0) * 1.2 + 30.0, lh * 2.5),
         Text => {
@@ -1046,11 +1101,15 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
     let name_below = |painter: &Painter| {
         text_at(painter, look, Pos2::new(r.center().x, r.bottom() + 3.0 * z) + off, Align2::CENTER_TOP, &shape.name, f.clone(), tc);
     };
+    // the tagged-value compartment, along the bottom of box shapes (none without tagged values)
+    let tags = tagged_lines(shape);
+    let tag_h = tags_h(tags.len(), lh, z);
 
     match shape.kind {
         Class | Interface | Enumeration | Instance | Entity | DbView | State => {
             let radius = if shape.kind == State { 10.0 * z } else { 0.0 };
             painter.rect(r, radius, fill, stroke, StrokeKind::Middle);
+            draw_tags(painter, look, &tags, r.left(), r.right(), r.bottom(), tag_h, lh, z, &f, tc, stroke);
             let mut y = r.top() + 4.0 * z;
             let is_entity = matches!(shape.kind, Entity | DbView);
             let kws = keywords(shape, opts);
@@ -1058,9 +1117,9 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             let header_h = 8.0 * z + lh + kw_h + if is_entity { 4.0 * z } else { 0.0 };
             let simple_state = shape.kind == State && shape.attributes.is_empty();
             if simple_state {
-                // a simple state shows its name in the middle
+                // a simple state shows its name in the middle (of what the tagged values leave)
                 let block = lh + kw_h;
-                y = r.center().y - block / 2.0 - 1.0 * z;
+                y = r.center().y - tag_h / 2.0 - block / 2.0 - 1.0 * z;
             }
             y = draw_keywords(painter, look, &kws, r.center().x, y, lh, &fk, tc);
             let name = shape.name.clone();
@@ -1106,6 +1165,7 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             let body = Rect::from_min_max(Pos2::new(r.left(), r.top() + tab_h), r.max);
             painter.rect(tab, 0.0, fill, stroke, StrokeKind::Middle);
             painter.rect(body, 0.0, fill, stroke, StrokeKind::Middle);
+            draw_tags(painter, look, &tags, body.left(), body.right(), body.bottom(), tag_h, lh, z, &f, tc, stroke);
             let y = draw_keywords(painter, look, &keywords(shape, opts), body.center().x, body.top() + 6.0 * z, lh, &fk, tc);
             text_at(painter, look, Pos2::new(body.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
@@ -1186,10 +1246,11 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
                     painter.rect(tr, 0.0, fill, Stroke::new(stroke.width * 0.8, line), StrokeKind::Middle);
                 }
             }
+            draw_tags(painter, look, &tags, r.left(), r.right(), r.bottom(), tag_h, lh, z, &f, tc, stroke);
             // a component holding other components shows its name at the top
-            let tall = r.height() > 100.0 * z;
+            let tall = r.height() - tag_h > 100.0 * z;
             let kws = keywords(shape, opts);
-            let mut y = if tall { r.top() + 8.0 * z } else { r.center().y - lh / 2.0 };
+            let mut y = if tall { r.top() + 8.0 * z } else { r.center().y - tag_h / 2.0 - lh / 2.0 };
             if !tall {
                 // keywords and name together, centred
                 y -= kws.len() as f32 * lh * 0.45;
@@ -1234,6 +1295,7 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             painter.add(epaint::Shape::convex_polygon(top, shade(fill, 0.93), stroke));
             painter.add(epaint::Shape::convex_polygon(side, shade(fill, 0.85), stroke));
             painter.rect(front, 0.0, fill, stroke, StrokeKind::Middle);
+            draw_tags(painter, look, &tags, front.left(), front.right(), front.bottom(), tag_h, lh, z, &f, tc, stroke);
             let y = draw_keywords(painter, look, &keywords(shape, opts), front.center().x, front.top() + 6.0 * z, lh, &fk, tc);
             text_at(painter, look, Pos2::new(front.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
@@ -1247,8 +1309,9 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
                 vec![o, Pos2::new(o.x + iw - fold, o.y), Pos2::new(o.x + iw, o.y + fold), Pos2::new(o.x + iw, o.y + ih), Pos2::new(o.x, o.y + ih)],
                 Stroke::new(stroke.width * 0.8, line),
             ));
+            draw_tags(painter, look, &tags, r.left(), r.right(), r.bottom(), tag_h, lh, z, &f, tc, stroke);
             let kws = keywords(shape, opts);
-            let y = r.center().y - lh / 2.0 - kws.len() as f32 * lh * 0.45;
+            let y = r.center().y - tag_h / 2.0 - lh / 2.0 - kws.len() as f32 * lh * 0.45;
             let y = draw_keywords(painter, look, &kws, r.center().x, y, lh, &fk, tc);
             text_at(painter, look, Pos2::new(r.center().x, y), Align2::CENTER_TOP, &shape.name, f.clone(), tc);
         }
@@ -2416,6 +2479,7 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
                 h,
                 name: String::new(),
                 stereotypes: vec![],
+                tagged_values: vec![],
                 attributes: if kind.has_attributes() && kind != ShapeKind::State { vec![String::new()] } else { vec![] },
                 operations: vec![],
                 fill: None,
@@ -2499,11 +2563,13 @@ pub fn compartments(shape: &Shape, opts: &ProjectOptions, look: &Look) -> Option
         attr = Some((y, y1));
         y = y1;
     }
+    // the last list reaches down to the tagged-value compartment (or the bottom)
+    let bottom = shape.h - tags_h(tagged_lines(shape).len(), lh, 1.0);
     let mut ops = None;
     if visible_operations(shape, opts) {
-        ops = Some((y, shape.h.max(y + lh)));
+        ops = Some((y, bottom.max(y + lh)));
     } else if let Some((a0, a1)) = attr {
-        attr = Some((a0, shape.h.max(a1)));
+        attr = Some((a0, bottom.max(a1)));
     }
     Some(Compartments { lh, attr, ops })
 }

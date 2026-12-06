@@ -471,6 +471,17 @@ mod tests {
     }
 
     #[test]
+    fn tagged_values_roundtrip() {
+        let a = Project::sample();
+        let i = first_with_shapes(&a);
+        let mut b = a.clone();
+        b.diagrams[i].shapes[0].tagged_values = crate::model::tagged_values_from_text("author=kim\nfinal");
+        roundtrip(&a, &b);
+        // and cleared again: the field goes back to its default
+        roundtrip(&b, &a);
+    }
+
+    #[test]
     fn create_and_delete_diagrams_and_folders() {
         let a = Project::sample();
         let mut b = a.clone();

@@ -274,6 +274,24 @@ impl UmlApp {
                 }
                 ui.end_row();
             }
+            if s.kind.has_tagged_values() {
+                ui.label(tr(lang, "Tagged values"));
+                // one name=value per line; blank lines and spaces stay while typing and go when the box is left
+                let mut text = crate::model::tagged_values_to_text(&s.tagged_values);
+                let resp = ui.add(egui::TextEdit::multiline(&mut text).desired_rows(1).desired_width(f32::INFINITY)).on_hover_text(tr(lang, "One name=value per line."));
+                if resp.changed() {
+                    s.tagged_values = crate::model::tagged_values_from_text(&text);
+                    field_changed = Some(28);
+                }
+                if resp.lost_focus() {
+                    let tidy: Vec<_> = s.tagged_values.iter().map(|t| t.trimmed()).filter(|t| !t.name.is_empty()).collect();
+                    if tidy != s.tagged_values {
+                        s.tagged_values = tidy;
+                        field_changed = Some(28);
+                    }
+                }
+                ui.end_row();
+            }
             ui.label("X / Y");
             ui.horizontal(|ui| {
                 if ui.add(egui::DragValue::new(&mut s.x).speed(1.0)).changed() {
@@ -736,6 +754,16 @@ impl UmlApp {
                 // hiding or showing a compartment fits the class (or interface) height to what is left
                 let opts = self.project.as_ref().map(|p| p.options.clone()).unwrap_or_default();
                 s.h = render::min_size(ui.ctx(), &s, &opts, &self.look()).y.max(30.0);
+            }
+            if f == 28 {
+                // the tagged-value compartment grows or shrinks the shape by its own height
+                let look = self.look();
+                let before = self.diag().and_then(|d| d.shapes.iter().find(|t| t.id == s.id)).map(|t| render::tagged_height(t, &look)).unwrap_or(0.0);
+                let after = render::tagged_height(&s, &look);
+                if before != after {
+                    let opts = self.project.as_ref().map(|p| p.options.clone()).unwrap_or_default();
+                    s.h = (s.h + after - before).max(render::min_size(ui.ctx(), &s, &opts, &look).y).max(20.0);
+                }
             }
             self.edit_checkpoint((s.id, f));
             let fit = (ui.ctx().clone(), self.project.as_ref().map(|p| p.options.clone()).unwrap_or_default(), self.look());
