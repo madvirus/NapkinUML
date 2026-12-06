@@ -67,6 +67,8 @@ NapkinUML을 MCP 서버로 사용할 수 있습니다. Claude Code 같은 도구
 
 ![AI MCP](docs/napkinuml-ai-mcp.png)
 
+![AI MCP](docs/napkinuml-ai-mcp-2.png)
+
 
 ### 공유 세션
 동일 네트워크(LAN, VPN 등) 환경에서 세션을 공유하고 함께 그리는 기능입니다. NapkinUML 자체가 서버가 되며, 다른 NapkinUML에서 클라이언트로 연결해서 화면을 같이 보면서 공동작업을 할 수 있습니다.
