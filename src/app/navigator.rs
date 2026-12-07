@@ -60,6 +60,22 @@ impl TreeRow {
     }
 }
 
+/// A shape's name as one tree row: rows are one line high, so a name of several lines (a
+/// note's text) shows its first non-empty line and " …"; the whole name is then given back
+/// for the row's hover text.
+fn shape_row_name(name: &str) -> (String, Option<String>) {
+    let text = name.trim();
+    if text.is_empty() {
+        return ("(unnamed)".to_string(), None);
+    }
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let first = lines.next().unwrap_or_default();
+    if lines.next().is_none() {
+        return (first.to_string(), None);
+    }
+    (format!("{first} …"), Some(text.to_string()))
+}
+
 /// How many folders deep a folder is (the project root is 0, a top folder 1).
 pub(super) fn folder_level(p: &Project, f: Option<u64>) -> usize {
     let mut level = 0;
@@ -536,9 +552,10 @@ impl UmlApp {
                 if open {
                     for s in &d.shapes {
                         let kind_label = palette::label_for(d.kind, Tool::Shape(s.kind));
-                        let name = if s.name.is_empty() { "(unnamed)" } else { s.name.as_str() };
+                        let (name, full) = shape_row_name(&s.name);
                         let mut r = TreeRow::new(TreeKey::Shape(d.id, s.id), 2, format!("{name}  ·  {kind_label}"), false, false, Some(idx));
                         r.active = self.active == Some(d.id) && self.sel_shapes.contains(&s.id);
+                        r.hover = full;
                         rows.push(r);
                     }
                 }
@@ -775,5 +792,33 @@ impl UmlApp {
             }
         }
         self.tree_rows = rows;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shape_row_name;
+
+    #[test]
+    fn one_line_name_stays() {
+        assert_eq!(shape_row_name("Order"), ("Order".to_string(), None));
+    }
+
+    #[test]
+    fn empty_name_is_unnamed() {
+        assert_eq!(shape_row_name(""), ("(unnamed)".to_string(), None));
+        assert_eq!(shape_row_name("  \n "), ("(unnamed)".to_string(), None));
+    }
+
+    #[test]
+    fn several_lines_show_the_first_with_the_rest_on_hover() {
+        let note = "\nTitle (2026-12-06)\nSecond line\n\nLast line\n";
+        assert_eq!(shape_row_name(note), ("Title (2026-12-06) …".to_string(), Some(note.trim().to_string())));
+    }
+
+    #[test]
+    fn trailing_newline_alone_is_one_line() {
+        assert_eq!(shape_row_name("Order\n"), ("Order".to_string(), None));
+        assert_eq!(shape_row_name("Order\r\n"), ("Order".to_string(), None));
     }
 }
