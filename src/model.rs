@@ -1346,7 +1346,20 @@ pub struct Connector {
     pub from_label_offset: (f32, f32),
     #[serde(default, skip_serializing_if = "zero_pair")]
     pub to_label_offset: (f32, f32),
+    /// Line colour (RGBA) chosen by the user; None draws it in the diagram's line colour.
+    /// Files from before it existed have none; left out of the file when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_color: Option<[u8; 4]>,
+    /// Line width in diagram units (at 100% zoom); None is the usual width (`LINE_WIDTH`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<f32>,
 }
+
+/// A line's usual width (diagram units) and the range the Properties pane offers.
+pub const LINE_WIDTH: f32 = 1.2;
+pub const LINE_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 0.5..=8.0;
+/// The seven widths the Properties pane offers; the second is the usual width (saved as none).
+pub const LINE_WIDTHS: [f32; 7] = [0.5, LINE_WIDTH, 2.0, 3.0, 4.0, 5.5, 7.0];
 
 /// A tagged value: a name with an optional value. `None` is a bare name ("author"), while
 /// `Some("")` is a name with "=" but nothing after it yet, so typed text comes back unchanged.
@@ -2079,6 +2092,8 @@ impl<'a> Builder<'a> {
             seq_no: String::new(),
             from_label_offset: (0.0, 0.0),
             to_label_offset: (0.0, 0.0),
+            line_color: None,
+            line_width: None,
             label_offset: (0.0, 0.0),
             from_anchor: None,
             to_anchor: None,
@@ -2266,6 +2281,23 @@ mod tests {
         assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!("entity"));
         s.stereotypes = vec!["entity".into(), "table".into()];
         assert_eq!(serde_json::to_value(&s).unwrap()["stereotype"], serde_json::json!(["entity", "table"]));
+    }
+
+    #[test]
+    fn line_colour_and_width_read_old_files() {
+        // a line as files from before line colour and width were saved
+        let old = serde_json::json!({"id": 7, "kind": "Association", "from": 1, "to": 2, "name": "owns"});
+        let c: Connector = serde_json::from_value(old).unwrap();
+        assert_eq!((c.line_color, c.line_width), (None, None));
+        // unset, they stay out of the file, so older versions open it unchanged
+        let v = serde_json::to_value(&c).unwrap();
+        assert!(v.get("line_color").is_none() && v.get("line_width").is_none());
+        // set, they come back
+        let mut c = c;
+        c.line_color = Some([200, 30, 40, 255]);
+        c.line_width = Some(3.5);
+        let back: Connector = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+        assert_eq!((back.line_color, back.line_width), (Some([200, 30, 40, 255]), Some(3.5)));
     }
 
     #[test]

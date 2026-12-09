@@ -208,6 +208,8 @@ impl UmlApp {
                         seq_no: String::new(),
                         from_label_offset: (0.0, 0.0),
                         to_label_offset: (0.0, 0.0),
+                        line_color: None,
+                        line_width: None,
                         label_offset: (0.0, 0.0),
                         from_anchor: None,
                         to_anchor: None,

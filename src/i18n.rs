@@ -321,6 +321,8 @@ fn korean(s: &str) -> Option<&'static str> {
         "Central Topic" => "중심 토픽",
         "Topic" => "토픽",
         "Branch" => "가지",
+        "Line color" => "선 색",
+        "Line width" => "선 굵기",
         "Relationship Diagram" => "관계도",
         "Rounded Node" => "둥근 사각형 노드",
         "Box Node" => "사각형 노드",

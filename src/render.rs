@@ -2083,8 +2083,12 @@ pub fn draw_connector(
         return [None; 3];
     }
     let z = cam.zoom;
-    let color = if selected { look.accent() } else { look.line() };
-    let stroke = Stroke::new((1.2 * z).clamp(0.7, 2.5) + if selected { 0.8 } else { 0.0 }, color);
+    // the user's colour and width, if set (a selected line shows in the accent colour)
+    let own = c.line_color.map(|k| Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3]));
+    let color = if selected { look.accent() } else { own.unwrap_or_else(|| look.line()) };
+    let base = c.line_width.map(|w| w.clamp(*crate::model::LINE_WIDTH_RANGE.start(), *crate::model::LINE_WIDTH_RANGE.end())).unwrap_or(crate::model::LINE_WIDTH);
+    let k = base / crate::model::LINE_WIDTH;
+    let stroke = Stroke::new((base * z).clamp(0.7 * k.min(1.0), 2.5 * k.max(1.0)) + if selected { 0.8 } else { 0.0 }, color);
     let mut style = c.kind.style();
     // the line to a provided-interface ball is a Realization drawn as a plain line
     // (PortProvidedInterfaceEdgeDrawEngine, vpplatform.jar v.dwx.b.a); the line to a

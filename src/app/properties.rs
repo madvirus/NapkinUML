@@ -24,14 +24,46 @@ pub(super) const PASTELS: [(&str, [u8; 3]); 18] = [
     ("Silver", [226, 229, 234]),
 ];
 
-/// A row of pastel swatches; returns the colour clicked.
+/// Pastel line colours: the same hues as `PASTELS`, a few shades deeper, so a thin line stays
+/// visible on a white page.
+pub(super) const LINE_PASTELS: [(&str, [u8; 3]); 18] = [
+    ("Pink", [240, 138, 166]),
+    ("Coral", [240, 128, 118]),
+    ("Peach", [242, 160, 110]),
+    ("Apricot", [232, 176, 110]),
+    ("Butter", [214, 190, 70]),
+    ("Lime", [150, 190, 90]),
+    ("Mint", [100, 185, 110]),
+    ("Aqua", [80, 180, 155]),
+    ("Teal", [70, 160, 170]),
+    ("Sky", [90, 160, 225]),
+    ("Powder Blue", [120, 160, 205]),
+    ("Periwinkle", [130, 140, 210]),
+    ("Lavender", [175, 120, 195]),
+    ("Lilac", [200, 140, 215]),
+    ("Rose", [215, 120, 170]),
+    ("Sand", [190, 165, 125]),
+    ("Stone", [160, 145, 130]),
+    ("Silver", [150, 158, 170]),
+];
+
+/// A row of pastel fill swatches; returns the colour clicked.
 pub(super) fn pastel_swatches(ui: &mut egui::Ui, lang: Language, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
+    swatches(ui, lang, &PASTELS, current)
+}
+
+/// A row of pastel line-colour swatches; returns the colour clicked.
+pub(super) fn line_swatches(ui: &mut egui::Ui, lang: Language, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
+    swatches(ui, lang, &LINE_PASTELS, current)
+}
+
+fn swatches(ui: &mut egui::Ui, lang: Language, colors: &[(&str, [u8; 3])], current: Option<[u8; 4]>) -> Option<[u8; 4]> {
     let mut pick = None;
     let accent = ui.visuals().selection.bg_fill;
     let edge = ui.visuals().widgets.noninteractive.bg_stroke.color;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        for (name, c) in PASTELS {
+        for &(name, c) in colors {
             let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
             let chosen = current.map(|f| f[0] == c[0] && f[1] == c[1] && f[2] == c[2]).unwrap_or(false);
             let stroke = if chosen { Stroke::new(2.0_f32, accent) } else { Stroke::new(1.0_f32, edge) };
@@ -43,6 +75,48 @@ pub(super) fn pastel_swatches(ui: &mut egui::Ui, lang: Language, current: Option
         }
     });
     pick
+}
+
+/// One of the seven line widths as a row: a short line drawn at that width, and its number.
+fn width_row(ui: &mut egui::Ui, lang: Language, w: f32, color: Color32, chosen: bool, width: f32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::click());
+    let v = ui.visuals();
+    if chosen {
+        ui.painter().rect_filled(rect, 3.0, v.selection.bg_fill.linear_multiply(0.35));
+    } else if resp.hovered() {
+        ui.painter().rect_filled(rect, 3.0, v.widgets.hovered.weak_bg_fill);
+    }
+    let y = rect.center().y;
+    ui.painter().line_segment([Pos2::new(rect.left() + 8.0, y), Pos2::new(rect.left() + 64.0, y)], Stroke::new(w, color));
+    let label = if w == crate::model::LINE_WIDTH { format!("{w} ({})", tr(lang, "Default")) } else { format!("{w}") };
+    ui.painter().text(Pos2::new(rect.left() + 74.0, y), Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), v.text_color());
+    resp
+}
+
+/// The line width picker: a drop-down of the seven widths, each drawn as a line. Returns the
+/// new width when one is picked (None for the usual width).
+fn line_width_choice(ui: &mut egui::Ui, lang: Language, current: Option<f32>, color: Option<[u8; 4]>) -> Option<Option<f32>> {
+    use crate::model::{LINE_WIDTH, LINE_WIDTHS};
+    let cur = current.unwrap_or(LINE_WIDTH);
+    let ink = color.map(|k| Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3])).unwrap_or_else(|| ui.visuals().text_color());
+    let mut pick = None;
+    // the closed box shows the current width the same way (a width from elsewhere shows as is)
+    let shown = if cur == LINE_WIDTH { format!("{cur} ({})", tr(lang, "Default")) } else { format!("{cur}") };
+    let id = ui.make_persistent_id("conn_line_width");
+    let inner = egui::ComboBox::from_id_salt(id).width(120.0).selected_text(shown);
+    inner.show_ui(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for w in LINE_WIDTHS {
+            if width_row(ui, lang, w, ink, (w - cur).abs() < 0.01, 140.0).clicked() {
+                pick = Some(if w == LINE_WIDTH { None } else { Some(w) });
+            }
+        }
+    });
+    // a preview of the current width beside the box
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, 18.0), Sense::hover());
+    let y = rect.center().y;
+    ui.painter().line_segment([Pos2::new(rect.left() + 4.0, y), Pos2::new(rect.right() - 4.0, y)], Stroke::new(cur, ink));
+    pick.filter(|p| *p != current)
 }
 
 /// Lines that can carry navigability arrows.
@@ -100,6 +174,19 @@ impl UmlApp {
                     if let Some(dm) = self.diag_mut() {
                         for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                             s.fill = Some(c);
+                        }
+                    }
+                }
+                if !self.sel_conns.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(tr(lang, "Line color"));
+                    if let Some(c) = line_swatches(ui, lang, None) {
+                        self.checkpoint();
+                        let ids = self.sel_conns.clone();
+                        if let Some(dm) = self.diag_mut() {
+                            for k in dm.connectors.iter_mut().filter(|k| ids.contains(&k.id)) {
+                                k.line_color = Some(c);
+                            }
                         }
                     }
                 }
@@ -946,6 +1033,44 @@ impl UmlApp {
             c.from_label_offset = (0.0, 0.0);
             c.to_label_offset = (0.0, 0.0);
             changed = Some(11);
+        }
+        if !mind_branch {
+            let default_line = self.look().line().to_array();
+            egui::Grid::new("conn_line_look").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.label(tr(lang, "Line color"));
+                ui.horizontal(|ui| {
+                    let mut def = c.line_color.is_none();
+                    if ui.checkbox(&mut def, tr(lang, "Default")).changed() {
+                        c.line_color = if def { None } else { Some(default_line) };
+                        changed = Some(12);
+                    }
+                    if let Some(f) = c.line_color {
+                        let mut col = Color32::from_rgba_unmultiplied(f[0], f[1], f[2], f[3]);
+                        if ui.color_edit_button_srgba(&mut col).changed() {
+                            c.line_color = Some(col.to_array());
+                            changed = Some(12);
+                        }
+                    }
+                });
+                ui.end_row();
+                ui.label("");
+                ui.vertical(|ui| {
+                    ui.weak(tr(lang, "Pastel colors"));
+                    if let Some(k) = line_swatches(ui, lang, c.line_color) {
+                        c.line_color = Some(k);
+                        changed = Some(12);
+                    }
+                });
+                ui.end_row();
+                ui.label(tr(lang, "Line width"));
+                ui.horizontal(|ui| {
+                    if let Some(w) = line_width_choice(ui, lang, c.line_width, c.line_color) {
+                        c.line_width = w;
+                        changed = Some(13);
+                    }
+                });
+                ui.end_row();
+            });
         }
         ui.add_space(6.0);
         ui.label(tr(lang, "Documentation"));
