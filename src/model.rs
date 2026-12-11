@@ -18,10 +18,12 @@ pub enum DiagramKind {
     MindMap,
     Timeline,
     Relationship,
+    /// A swimlane roadmap: lanes across time columns holding work items coloured by status.
+    Roadmap,
 }
 
 impl DiagramKind {
-    pub const ALL: [DiagramKind; 14] = [
+    pub const ALL: [DiagramKind; 15] = [
         DiagramKind::Class,
         DiagramKind::Component,
         DiagramKind::Deployment,
@@ -36,6 +38,7 @@ impl DiagramKind {
         DiagramKind::MindMap,
         DiagramKind::Timeline,
         DiagramKind::Relationship,
+        DiagramKind::Roadmap,
     ];
 
     pub fn label(self) -> &'static str {
@@ -54,6 +57,7 @@ impl DiagramKind {
             DiagramKind::MindMap => "Mind Map Diagram",
             DiagramKind::Timeline => "Timeline Diagram",
             DiagramKind::Relationship => "Relationship Diagram",
+            DiagramKind::Roadmap => "Swimlane Roadmap",
         }
     }
 
@@ -73,6 +77,7 @@ impl DiagramKind {
             DiagramKind::Network => "Shows network devices (routers, switches, firewalls, servers, PCs, phones...), the network zones they sit in and how they are connected. A name may take several lines: Shift+Enter breaks the line.",
             DiagramKind::Timeline => "Shows events along a time axis, drawn across or down the page. The axis takes its tick labels one per line (an empty line is a tick without a label, so Jan 2021, Jul 2021... or anything else), its direction and its look (a line with ticks, a band or a row of chevrons). Each event is a label whose line drops to the axis at the place it stands over, ending in a flag, a dot, a pin, a milestone diamond on the axis or nothing; drag an event along the axis to move it, or away from it to lengthen its line. Names may take several lines (Shift+Enter).",
             DiagramKind::Relationship => "Shows people, places or things and how they are related: a family tree, the cast of a story, or the suspects and witnesses of a case. Nodes are rounded boxes, boxes or circles (switch in the Properties pane), and any node can show a picture (Properties > Choose Picture...; the name then goes below it). Lines between them are plain, dashed, arrows, dashed arrows or two-way arrows, with a label. A Group is a labelled area that holds nodes and moves with them. Names may take several lines (Shift+Enter).",
+            DiagramKind::Roadmap => "Shows planned work over time: a board of time columns (months, quarters... typed one per line in its properties) and horizontal lanes, one per area of work, each named in a box at the right end. Work items are bars placed in a lane across the columns they take; each has a status (in progress, planned, unclear, at risk or done) that gives its colour, explained by a legend. Drag the line between two lanes to change their heights, double-click a lane's name to rename it, and add or remove lanes in the board's properties. A Group collects items set aside (candidates, ideas); a Text shows a note or the version. Names may take several lines (Shift+Enter).",
             DiagramKind::MindMap => "Shows one central topic with the ideas that branch out of it, and their sub-ideas. Right-click a topic (or use the Properties pane) to put markers on it: a colour tag, a priority, task progress and symbols. Select a topic and press Tab to add a sub-topic, Enter to add a sibling topic (or click Add Sub-topic / Add Topic at the bottom of the palette, or in the topic's right-click menu). The central topic picks the structure (mind map, logic chart or org chart); topics are placed automatically, and a dragged topic joins the topic it is dropped next to. The small circle beside a topic (or Ctrl+/) folds and unfolds its sub-topics. While typing a topic's name, Shift+Enter starts a new line. A topic's shape (capsule, rounded box or underline), border colour and border line (solid, dashed or none) are set in its properties.",
         }
     }
@@ -93,6 +98,7 @@ impl DiagramKind {
             DiagramKind::Network => "네트워크 장비(라우터, 스위치, 방화벽, 서버, PC, 전화기 등)와 장비가 속한 네트워크 영역, 그리고 장비 사이의 연결을 보여줍니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter로 줄바꿈).",
             DiagramKind::Timeline => "시간축을 따라 사건을 보여주며, 축은 가로 또는 세로로 그립니다. 축의 눈금 이름은 한 줄에 하나씩 입력합니다(빈 줄은 이름 없는 눈금이 되므로 2021년 1월, 2021년 7월… 무엇이든 쓸 수 있습니다). 축의 방향과 모양(눈금이 있는 선, 띠, 화살표 블록)도 고를 수 있습니다. 각 Event는 이름표이고, 이름표에서 내려온 선이 축의 해당 위치에 닿으며 끝에 깃발, 점, 핀, 마일스톤 마름모를 표시하거나 아무것도 표시하지 않습니다. Event를 축을 따라 끌면 위치가 바뀌고, 축에서 멀어지게 끌면 선이 길어집니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter).",
             DiagramKind::Relationship => "사람, 장소, 사물과 그 사이의 관계를 보여줍니다. 가계도, 이야기의 등장인물, 사건의 용의자와 목격자 관계 등에 씁니다. 노드는 둥근 사각형, 사각형, 원 중에서 고를 수 있고(프로퍼티 창에서 변경), 어느 노드에나 그림을 넣을 수 있습니다(프로퍼티 > 그림 선택...; 그러면 이름은 그림 아래로 갑니다). 노드 사이의 선은 실선, 점선, 화살표, 점선 화살표, 양방향 화살표이며 이름을 붙일 수 있습니다. 그룹은 라벨이 붙은 영역으로, 안에 든 노드를 함께 옮깁니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter).",
+            DiagramKind::Roadmap => "시간에 따른 업무 계획을 보여줍니다. 보드는 시간 컬럼(월, 분기 등, 프로퍼티에 한 줄에 하나씩 입력)과 업무 영역별 가로 레인으로 이루어지고, 각 레인의 이름은 오른쪽 끝의 상자에 표시됩니다. 업무 항목은 레인 안에서 차지하는 컬럼만큼 놓는 막대이며, 상태(진행중, 예정, 모호, 위험, 완료)에 따라 색이 정해지고 범례가 이를 설명합니다. 레인 사이의 선을 끌면 높이가 바뀌고, 레인 이름을 더블클릭하면 이름을 바꿀 수 있으며, 레인 추가/삭제는 보드의 프로퍼티에서 합니다. 그룹은 따로 모아 둘 항목(후보군, 아이디어 등)을 담고, 텍스트로 메모나 버전을 표시할 수 있습니다. 이름은 여러 줄로 쓸 수 있습니다(Shift+Enter).",
             DiagramKind::MindMap => "하나의 중심 토픽과 거기서 뻗어 나간 생각, 그리고 그 하위 생각들을 보여줍니다. 토픽을 오른쪽 클릭하거나 프로퍼티 창에서 색 태그, 우선순위, 작업 진행률, 기호 같은 마커를 붙일 수 있습니다. 토픽을 선택하고 Tab을 누르면 하위 토픽이, Enter를 누르면 같은 수준의 토픽이 추가됩니다(팔레트 아래쪽이나 토픽의 오른쪽 클릭 메뉴의 하위 토픽 추가 / 토픽 추가로도 할 수 있습니다). 구조(마인드맵, 논리 흐름도, 조직도)는 중심 토픽에서 고르며, 토픽은 자동으로 배치되고 끌어다 놓은 토픽은 가까운 토픽 아래로 들어갑니다. 토픽 옆의 작은 원(또는 Ctrl+/)으로 하위 토픽을 접고 펼칩니다. 토픽 이름을 입력하는 중에 Shift+Enter를 누르면 줄이 바뀝니다. 토픽의 모양(캡슐, 둥근 사각형, 밑줄), 테두리 색, 테두리 선(실선, 점선, 없음)은 프로퍼티에서 정합니다.",
         }
     }
@@ -197,6 +203,15 @@ pub enum ShapeKind {
     RelCircle,
     /// A relationship diagram's group: a labelled area holding nodes.
     RelGroup,
+    /// A swimlane roadmap's board: time columns (`attributes`, one label each) across
+    /// horizontal lanes (`partitions`), each lane named in a box in the right-hand column.
+    RoadmapBoard,
+    /// A work item on a roadmap: a bar whose fill is its status (`ROAD_STATUSES`).
+    RoadmapItem,
+    /// A labelled area on a roadmap holding items set aside (candidates, ideas).
+    RoadmapGroup,
+    /// The key to the roadmap statuses: a chip per status, labelled by `attributes`.
+    RoadmapLegend,
 }
 
 impl ShapeKind {
@@ -266,6 +281,10 @@ impl ShapeKind {
             RelRounded | RelBox => (130.0, 50.0),
             RelCircle => (80.0, 80.0),
             RelGroup => (320.0, 220.0),
+            RoadmapBoard => (1090.0, 420.0),
+            RoadmapItem => (150.0, 28.0),
+            RoadmapGroup => (170.0, 240.0),
+            RoadmapLegend => (150.0, 104.0),
         }
     }
 
@@ -288,17 +307,21 @@ impl ShapeKind {
                 | HorizontalSwimlane
                 | NetworkZone
                 | RelGroup
+                | RoadmapBoard
+                | RoadmapGroup
         )
     }
 
+    /// Swimlanes, and a roadmap's board (its lanes are partitions).
     pub fn is_swimlane(self) -> bool {
-        matches!(self, ShapeKind::VerticalSwimlane | ShapeKind::HorizontalSwimlane)
+        matches!(self, ShapeKind::VerticalSwimlane | ShapeKind::HorizontalSwimlane | ShapeKind::RoadmapBoard)
     }
+
 
     /// Shapes whose name may have line breaks typed with Shift+Enter (Enter alone finishes): mind
     /// map topics and everything on a network diagram (devices, clouds, zones).
     pub fn multiline_name(self) -> bool {
-        self.is_topic() || self.is_network_device() || matches!(self, ShapeKind::Cloud | ShapeKind::NetworkZone | ShapeKind::TimeEvent | ShapeKind::TimeMilestone | ShapeKind::RelGroup) || self.is_rel_node()
+        self.is_topic() || self.is_network_device() || matches!(self, ShapeKind::Cloud | ShapeKind::NetworkZone | ShapeKind::TimeEvent | ShapeKind::TimeMilestone | ShapeKind::RelGroup | ShapeKind::RoadmapItem | ShapeKind::RoadmapGroup) || self.is_rel_node()
     }
 
     /// Network device pictures (name drawn below them).
@@ -1060,6 +1083,25 @@ pub struct Partition {
     pub size: f32,
 }
 
+/// A roadmap board's right-hand column, where each lane's name sits in a box.
+pub const ROAD_LABEL_W: f32 = 130.0;
+/// A roadmap item's statuses, in the legend's order, with the fill each gives (None: plain
+/// white, "In progress").
+pub const ROAD_STATUSES: [(&str, Option<[u8; 3]>); 5] = [
+    ("In progress", None),
+    ("Planned", Some([255, 240, 40])),
+    ("Unclear", Some([252, 228, 214])),
+    ("At risk", Some([229, 57, 53])),
+    ("Done", Some([214, 232, 248])),
+];
+/// The status a roadmap item's fill stands for, if it is one of them.
+pub fn road_status(fill: Option<[u8; 4]>) -> Option<usize> {
+    match fill {
+        None => Some(0),
+        Some(f) => ROAD_STATUSES.iter().position(|(_, c)| c.map(|c| c[0] == f[0] && c[1] == f[1] && c[2] == f[2]).unwrap_or(f[0] == 255 && f[1] == 255 && f[2] == 255)),
+    }
+}
+
 /// Thickness of a swimlane's header strips (its name, and each partition's name).
 pub const LANE_HEAD: f32 = 28.0;
 /// The narrowest a partition gets.
@@ -1150,7 +1192,20 @@ impl Shape {
         }
     }
     fn lane_vertical(&self) -> bool {
-        self.kind != ShapeKind::HorizontalSwimlane
+        !matches!(self.kind, ShapeKind::HorizontalSwimlane | ShapeKind::RoadmapBoard)
+    }
+    /// A roadmap board's column labels (one per column; an empty one is a column without a
+    /// label). A board without any shows twelve months.
+    pub fn roadmap_columns(&self) -> Vec<String> {
+        if self.attributes.is_empty() {
+            (1..=12).map(|m| m.to_string()).collect()
+        } else {
+            self.attributes.clone()
+        }
+    }
+    /// The width of a roadmap board's time columns together (left of its lane-name column).
+    pub fn roadmap_time_width(&self) -> f32 {
+        (self.w - ROAD_LABEL_W).max(20.0)
     }
     /// A swimlane's length across its partitions (width, or height when horizontal).
     pub fn lane_length(&self) -> f32 {
@@ -1165,7 +1220,7 @@ impl Shape {
     }
     /// Whether the swimlane shows its own name in a header across its partitions.
     pub fn lane_titled(&self) -> bool {
-        self.partitions.is_some() && !self.name.trim().is_empty()
+        self.kind != ShapeKind::RoadmapBoard && self.partitions.is_some() && !self.name.trim().is_empty()
     }
     /// Each partition's start and length along the swimlane; the last fills the rest.
     pub fn partition_spans(&self) -> Vec<(f32, f32)> {
@@ -1191,6 +1246,13 @@ impl Shape {
     /// The header strip of partition `i` (x, y, w, h in diagram units).
     pub fn partition_header(&self, i: usize) -> Option<(f32, f32, f32, f32)> {
         let (at, len) = *self.partition_spans().get(i)?;
+        if self.kind == ShapeKind::RoadmapBoard {
+            // the lane's name box, in the middle of the right-hand column
+            let col = ROAD_LABEL_W.min(self.w);
+            let bw = (col - 20.0).max(10.0);
+            let bh = 28.0f32.min((len - 8.0).max(10.0));
+            return Some((self.x + self.w - col + (col - bw) / 2.0, self.y + at + len / 2.0 - bh / 2.0, bw, bh));
+        }
         let head0 = if self.lane_titled() { LANE_HEAD } else { 0.0 };
         Some(if self.lane_vertical() {
             (self.x + at, self.y + head0, len, LANE_HEAD.min((self.h - head0).max(0.0)))
@@ -1232,9 +1294,10 @@ impl Shape {
         let mut v = self.partitions.clone().unwrap_or_default();
         let i = after.min(v.len().saturating_sub(1)) + 1;
         let size = if self.lane_vertical() { 200.0 } else { 150.0 };
+        let base = if self.kind == ShapeKind::RoadmapBoard { "Lane" } else { "Partition" };
         let mut k = 1;
         let name = loop {
-            let c = if k == 1 { "Partition".to_string() } else { format!("Partition{k}") };
+            let c = if k == 1 { base.to_string() } else { format!("{base}{k}") };
             if !v.iter().any(|p| p.name == c) {
                 break c;
             }
@@ -1959,13 +2022,62 @@ impl Project {
         b.conn(C::RelDashedArrow, neighbour, stranger, "saw him at night", "", "");
         b.conn(C::RelDashed, stranger, wife, "affair?", "", "");
 
+        // a swimlane roadmap: four lanes over the months from July, items coloured by status
+        let mut b = Builder::new(&mut p, DiagramKind::Roadmap, "Product Roadmap");
+        let months = ["7", "8", "9", "10", "11", "12", "1", "2", "3", "4", "5"];
+        let col = 80.0;
+        let board_w = col * months.len() as f32 + ROAD_LABEL_W;
+        let board = b.shape_h(S::RoadmapBoard, 0.0, 0.0, board_w, 600.0, "");
+        b.partitions(board, &[("Payments", 130.0), ("Partner features", 170.0), ("Compliance", 130.0), ("Shop & ads", 170.0)]);
+        b.attrs(board, &months);
+        let (planned, unclear, risk, done) = ([255, 240, 40, 255], [252, 228, 214, 255], [229, 57, 53, 255], [214, 232, 248, 255]);
+        let item = |b: &mut Builder, c0: f32, c1: f32, y: f32, name: &str, fill: Option<[u8; 4]>| {
+            let id = b.shape_h(S::RoadmapItem, c0 * col, y, (c1 - c0) * col, if name.contains('\n') { 40.0 } else { 26.0 }, name);
+            if let Some(f) = fill {
+                b.fill(id, f);
+            }
+            id
+        };
+        item(&mut b, 0.1, 1.2, 28.0, "Simple checkout", Some(done));
+        item(&mut b, 2.8, 6.6, 28.0, "Gift cards", Some(unclear));
+        item(&mut b, 0.2, 4.0, 66.0, "Card wallet", Some(planned));
+        item(&mut b, 0.4, 2.8, 150.0, "Self check (partners)", Some(unclear));
+        item(&mut b, 1.1, 3.0, 192.0, "Chatbot pilot", None);
+        item(&mut b, 3.1, 4.6, 192.0, "Chatbot beta", Some(planned));
+        item(&mut b, 1.6, 3.3, 236.0, "Push receipts\nread checks", Some(planned));
+        item(&mut b, 3.4, 4.8, 236.0, "Card payment\nflow rework", Some(unclear));
+        item(&mut b, 0.0, 5.6, 316.0, "Data portability", None);
+        item(&mut b, 0.0, 1.5, 350.0, "Audit preparation", None);
+        item(&mut b, 1.6, 4.6, 350.0, "Audit review", Some(planned));
+        item(&mut b, 4.7, 7.8, 384.0, "E-billing review", Some(risk));
+        item(&mut b, 0.0, 1.6, 448.0, "Returns", None);
+        item(&mut b, 1.7, 3.6, 448.0, "Seller approval", Some(planned));
+        item(&mut b, 3.8, 5.6, 448.0, "Exchanges", Some(planned));
+        item(&mut b, 0.3, 1.5, 488.0, "New benefits", None);
+        item(&mut b, 1.9, 3.6, 488.0, "Image CDN", None);
+        item(&mut b, 0.6, 2.0, 530.0, "Coupon shop", Some(done));
+        item(&mut b, 2.2, 3.5, 530.0, "Point park", Some(unclear));
+        let legend = b.shape_h(S::RoadmapLegend, board_w + 24.0, 0.0, 150.0, 104.0, "");
+        b.attrs(legend, &ROAD_STATUSES.map(|(n, _)| n));
+        let group = b.shape_h(S::RoadmapGroup, board_w + 14.0, 300.0, 170.0, 230.0, "Candidates");
+        let _ = group;
+        let cand = |b: &mut Builder, y: f32, name: &str| {
+            let id = b.shape_h(S::RoadmapItem, board_w + 26.0, y, 146.0, 40.0, name);
+            b.fill(id, unclear);
+        };
+        cand(&mut b, 340.0, "Archive storage\n(old data)");
+        cand(&mut b, 392.0, "Drop legacy cache");
+        cand(&mut b, 444.0, "Upgrade relay\nservice");
+        let note = b.shape_h(S::Text, board_w + 20.0, 548.0, 170.0, 24.0, "2026-07-01 version");
+        let _ = note;
+
         // folders: the diagrams grouped the way a team might organise them
         let req = p.add_folder("0-Requirements", None);
         let arch = p.add_folder("1-Architecture", None);
         let design = p.add_folder("2-Design", None);
         let behavior = p.add_folder("2.1-Behavior", Some(design));
         let db = p.add_folder("3-Database", None);
-        let plan = [design, arch, arch, req, behavior, behavior, behavior, design, arch, db, arch, req, req, req];
+        let plan = [design, arch, arch, req, behavior, behavior, behavior, design, arch, db, arch, req, req, req, req];
         for (d, f) in p.diagrams.iter_mut().zip(plan) {
             d.folder = Some(f);
         }
@@ -2035,6 +2147,12 @@ impl<'a> Builder<'a> {
     fn color(&mut self, id: u64, c: [u8; 4]) {
         if let Some(s) = self.p.diagram_mut(self.did).unwrap().shape_mut(id) {
             s.border_color = Some(c);
+        }
+    }
+
+    fn attrs(&mut self, id: u64, v: &[&str]) {
+        if let Some(s) = self.p.diagram_mut(self.did).unwrap().shape_mut(id) {
+            s.attributes = v.iter().map(|t| t.to_string()).collect();
         }
     }
 
@@ -2228,7 +2346,7 @@ pub fn set_divider(s: &mut Shape, idx: usize, ny: f32) {
 /// Move what stands inside a swimlane (as it was before a change) beyond a distance along it
 /// by `delta`: shapes whose middle is past it and bend points past it.
 pub fn shift_lane_contents(dm: &mut Diagram, lane: &Shape, from: f32, delta: f32) {
-    let vertical = lane.kind != ShapeKind::HorizontalSwimlane;
+    let vertical = lane.kind == ShapeKind::VerticalSwimlane;
     let cut = if vertical { lane.x + from } else { lane.y + from };
     let inside = |x: f32, y: f32| x >= lane.x && x <= lane.x + lane.w && y >= lane.y && y <= lane.y + lane.h;
     let beyond = |x: f32, y: f32| if vertical { x >= cut } else { y >= cut };

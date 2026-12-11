@@ -14,6 +14,7 @@ impl UmlApp {
         };
         let Some(active) = self.active else { return };
         self.checkpoint();
+        let lang = self.settings.language;
         let Some(p) = self.project.as_mut() else { return };
         let id = p.fresh_id();
         let Some(d) = p.diagram_mut(active) else { return };
@@ -57,6 +58,9 @@ impl UmlApp {
         let attributes = match kind {
             ShapeKind::Entity => vec!["PK id : integer".to_string()],
             ShapeKind::DbView => vec!["id : integer".to_string()],
+            // a roadmap's board starts with twelve months, its legend with the statuses' names
+            ShapeKind::RoadmapBoard => (1..=12).map(|m| m.to_string()).collect(),
+            ShapeKind::RoadmapLegend => crate::model::ROAD_STATUSES.iter().map(|(n, _)| tr(lang, n).to_string()).collect(),
             _ => vec![],
         };
         d.shapes.push(Shape {
@@ -90,7 +94,11 @@ impl UmlApp {
             splits: Vec::new(),
             act_spans: Vec::new(),
             dividers: None,
-            partitions: if kind.is_swimlane() {
+            partitions: if kind == ShapeKind::RoadmapBoard {
+                // three lanes of equal height
+                let lane = tr(lang, "Lane");
+                Some((1..=3).map(|k| crate::model::Partition { name: if k == 1 { lane.to_string() } else { format!("{lane}{k}") }, size: h / 3.0 }).collect())
+            } else if kind.is_swimlane() {
                 let half = if kind == ShapeKind::VerticalSwimlane { w / 2.0 } else { h / 2.0 };
                 Some(vec![crate::model::Partition { name: "Partition".into(), size: half }, crate::model::Partition { name: "Partition2".into(), size: half }])
             } else {
@@ -103,7 +111,7 @@ impl UmlApp {
         if kind == ShapeKind::Port {
             self.snap_port_to_owner(id);
         }
-        let editable = (!kind.is_pseudo() || kind == ShapeKind::Actor || kind.is_network_device()) && !matches!(kind, ShapeKind::AltFragment | ShapeKind::LoopFragment) && !kind.is_swimlane();
+        let editable = (!kind.is_pseudo() || kind == ShapeKind::Actor || kind.is_network_device()) && !matches!(kind, ShapeKind::AltFragment | ShapeKind::LoopFragment | ShapeKind::RoadmapLegend) && !kind.is_swimlane();
         if editable {
             self.editing = Some(InlineEdit { target: EditTarget::Shape(id), text: name, focus: true, line: None, new_line: false, part: None, select_all: false, guard: None });
         }
@@ -373,10 +381,21 @@ impl UmlApp {
     /// stood in the partitions after it moves along with them. Returns the new partition's index.
     pub(super) fn add_partition(&mut self, id: u64, after: usize) -> Option<usize> {
         self.checkpoint();
+        let lang = self.settings.language;
         let dm = self.diag_mut()?;
         let before = dm.shape(id).cloned()?;
         let idx = after.min(before.lane_partitions().len().saturating_sub(1)) + 1;
         let (at, size) = dm.shape_mut(id).map(|s| s.add_partition(after))?;
+        if before.kind == ShapeKind::RoadmapBoard {
+            // a roadmap's new lane is named in the person's language ("레인3")
+            if let Some(v) = dm.shape_mut(id).and_then(|s| s.partitions.as_mut()) {
+                let base = tr(lang, "Lane");
+                let name = (1..).map(|k| if k == 1 { base.to_string() } else { format!("{base}{k}") }).find(|c| !v.iter().any(|p| &p.name == c)).unwrap_or_default();
+                if let Some(p) = v.get_mut(idx) {
+                    p.name = name;
+                }
+            }
+        }
         shift_lane_contents(dm, &before, at, size);
         Some(idx)
     }

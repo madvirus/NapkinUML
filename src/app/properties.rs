@@ -598,6 +598,43 @@ impl UmlApp {
                     field_changed = Some(23);
                 }
             }
+            if s.kind == ShapeKind::RoadmapBoard {
+                // the time columns' labels, one per line
+                ui.label(tr(lang, "Columns"));
+                let mut text = s.roadmap_columns().join("\n");
+                let te = egui::TextEdit::multiline(&mut text).desired_rows(6).desired_width(f32::INFINITY);
+                if ui.add(te).on_hover_text(tr(lang, "One column label per line (months, quarters...).")).changed() {
+                    s.attributes = text.split('\n').map(|l| l.to_string()).collect();
+                    field_changed = Some(30);
+                }
+                ui.end_row();
+            }
+            if s.kind == ShapeKind::RoadmapItem {
+                // the item's status, which is its fill
+                use crate::model::ROAD_STATUSES;
+                let cur = crate::model::road_status(s.fill);
+                ui.label(tr(lang, "Status"));
+                egui::ComboBox::from_id_salt("road_status").width(120.0).selected_text(cur.map(|i| tr(lang, ROAD_STATUSES[i].0)).unwrap_or("-")).show_ui(ui, |ui| {
+                    for (i, (n, c)) in ROAD_STATUSES.iter().enumerate() {
+                        if ui.selectable_label(cur == Some(i), tr(lang, n)).clicked() && cur != Some(i) {
+                            s.fill = c.map(|c| [c[0], c[1], c[2], 255]);
+                            field_changed = Some(31);
+                        }
+                    }
+                });
+                ui.end_row();
+            }
+            if s.kind == ShapeKind::RoadmapLegend {
+                // the statuses' labels, in the legend's order
+                ui.label(tr(lang, "Labels"));
+                let mut text = s.attributes.join("\n");
+                let te = egui::TextEdit::multiline(&mut text).desired_rows(5).desired_width(f32::INFINITY);
+                if ui.add(te).on_hover_text(tr(lang, "One label per status, in the legend's order.")).changed() {
+                    s.attributes = text.split('\n').map(|l| l.to_string()).collect();
+                    field_changed = Some(32);
+                }
+                ui.end_row();
+            }
             if s.kind.is_rel_node() {
                 // a relationship node: its outline and its picture
                 use crate::model::REL_NODES;
@@ -719,7 +756,8 @@ impl UmlApp {
         if s.kind.is_swimlane() {
             // the partitions, in order: rename, remove, add
             ui.add_space(6.0);
-            ui.label(tr(lang, "Partitions"));
+            let road = s.kind == ShapeKind::RoadmapBoard;
+            ui.label(tr(lang, if road { "Lanes" } else { "Partitions" }));
             let mut v = s.lane_partitions();
             let n = v.len();
             let mut remove: Option<usize> = None;
@@ -728,18 +766,18 @@ impl UmlApp {
             for (i, p) in v.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(format!("{}", i + 1));
-                    if ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(160.0).hint_text(tr(lang, "Partition name"))).changed() {
+                    if ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(160.0).hint_text(tr(lang, if road { "Lane name" } else { "Partition name" }))).changed() {
                         typed = true;
                     }
-                    if ui.add_enabled(n > 1, egui::Button::new("×").small()).on_hover_text(tr(lang, "Remove Partition")).clicked() {
+                    if ui.add_enabled(n > 1, egui::Button::new("×").small()).on_hover_text(tr(lang, if road { "Remove Lane" } else { "Remove Partition" })).clicked() {
                         remove = Some(i);
                     }
                 });
             }
-            if ui.button(tr(lang, "Add Partition")).clicked() {
+            if ui.button(tr(lang, if road { "Add Lane" } else { "Add Partition" })).clicked() {
                 add = true;
             }
-            ui.weak(tr(lang, "Drag the line between two partitions to change their sizes; double-click a partition's header to rename it."));
+            ui.weak(tr(lang, if road { "Drag the line between two lanes to change their heights; double-click a lane's name to rename it." } else { "Drag the line between two partitions to change their sizes; double-click a partition's header to rename it." }));
             if typed {
                 let was_old = s.partitions.is_none();
                 s.normalize_partitions();

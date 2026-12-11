@@ -139,6 +139,10 @@ impl Look {
             // relationship diagrams: warm pale nodes in a pale blue-grey group
             RelRounded | RelBox | RelCircle => (255, 243, 220),
             RelGroup => (236, 241, 249),
+            // a roadmap: white items, an almost white group
+            RoadmapItem => (255, 255, 255),
+            RoadmapGroup => (250, 250, 250),
+            RoadmapBoard | RoadmapLegend => (self.bg.r(), self.bg.g(), self.bg.b()),
             Constraint | System | AltFragment | LoopFragment | Actor | ActorLifeline | VerticalSwimlane | HorizontalSwimlane | NetworkZone => (self.bg.r(), self.bg.g(), self.bg.b()),
             // network pictures get soft colours of their own
             Firewall | WebFirewall | Ids => (254, 222, 212),
@@ -352,6 +356,18 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
                 _ => Vec2::new(w + 24.0, h + 14.0),
             }
         }
+        // a roadmap item: its lines; a group: its title; a legend: room for its chips
+        RoadmapItem | RoadmapGroup => {
+            let lines: Vec<&str> = shape.name.split('\n').collect();
+            let w = lines.iter().map(|l| text_width(ctx, l, ts)).fold(0.0, f32::max);
+            let h = lines.len().max(1) as f32 * lh;
+            if shape.kind == RoadmapGroup { Vec2::new(w + 30.0, h + 30.0) } else { Vec2::new(w + 14.0, h + 6.0) }
+        }
+        RoadmapLegend => {
+            let w = shape.attributes.iter().map(|l| text_width(ctx, l, ts)).fold(0.0, f32::max);
+            Vec2::new((w + 18.0) * 2.0 + 16.0, 3.0 * (lh + 8.0) + 16.0)
+        }
+        RoadmapBoard => Vec2::new(crate::model::ROAD_LABEL_W + 60.0, 60.0),
         // a topic's name may have line breaks: as wide as its longest line, as tall as its lines
         CentralTopic | Topic => {
             let k = if shape.kind == CentralTopic { 1.2 } else { 1.0 };
@@ -1083,6 +1099,15 @@ fn centered_lines(painter: &Painter, look: &Look, r: Rect, text: &str, font: Fon
     }
 }
 
+/// Dark or light text, whichever reads on a roadmap fill.
+fn road_text(fill: Color32) -> Color32 {
+    if (fill.r() as u32 * 3 + fill.g() as u32 * 6 + fill.b() as u32) / 10 > 140 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    }
+}
+
 /// Draw one shape. `fill_override` is the user's colour.
 pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts: &ProjectOptions) {
     use ShapeKind::*;
@@ -1411,6 +1436,79 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             } else {
                 let inner = if shape.kind == RelCircle { r.shrink2(r.size() * 0.1) } else { r };
                 centered_lines(painter, look, inner, &shape.name, f.clone(), tc);
+            }
+        }
+        RoadmapBoard => {
+            // a roadmap's board: time columns with their labels along the top, lanes divided
+            // by thick lines, each lane named in a box in the right-hand column
+            painter.rect_filled(r, 0.0, fill);
+            let to_rect = |(x, y, w, h): (f32, f32, f32, f32)| Rect::from_two_pos(cam.pt(x, y), cam.pt(x + w, y + h));
+            let grey = if look.dark { Color32::from_gray(95) } else { Color32::from_gray(185) };
+            let thin = Stroke::new((1.0 * z).clamp(0.5, 1.5), grey);
+            let cols = shape.roadmap_columns();
+            let n = cols.len().max(1);
+            let cw = shape.roadmap_time_width() * z / n as f32;
+            for i in 1..=n {
+                let x = r.left() + cw * i as f32;
+                painter.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], thin);
+            }
+            if !look.icon {
+                for (i, c) in cols.iter().enumerate() {
+                    text_at(painter, look, Pos2::new(r.left() + cw * (i as f32 + 0.5), r.top() + 3.0 * z), Align2::CENTER_TOP, c, fk.clone(), tc);
+                }
+            }
+            let thick = Stroke::new((3.5 * z).max(1.5), line);
+            let box_fill = if look.dark { Color32::from_rgb(52, 82, 120) } else { Color32::from_rgb(157, 195, 230) };
+            for (i, (p, (at, _))) in shape.lane_partitions().iter().zip(shape.partition_spans()).enumerate() {
+                if i > 0 {
+                    let y = r.top() + at * z;
+                    painter.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], thick);
+                }
+                if let Some(h) = shape.partition_header(i) {
+                    let hr = to_rect(h);
+                    painter.rect(hr, 0.0, box_fill, stroke, StrokeKind::Middle);
+                    let k = |c: Color32| if (c.r() as u32 * 3 + c.g() as u32 * 6 + c.b() as u32) / 10 > 140 { Color32::BLACK } else { Color32::WHITE };
+                    centered_lines(painter, look, hr, &p.name, f.clone(), k(box_fill));
+                }
+            }
+            painter.rect_stroke(r, 0.0, stroke, StrokeKind::Middle);
+        }
+        RoadmapItem => {
+            // a work item: a rounded bar with a dark border, its fill its status
+            let col = shape.border_color.map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])).unwrap_or(if look.dark { line } else { Color32::BLACK });
+            let rad = (5.0 * z).min(r.height() / 2.0).min(r.width() / 2.0);
+            painter.rect(r, rad, fill, Stroke::new(stroke.width, col), StrokeKind::Middle);
+            centered_lines(painter, look, r, &shape.name, f.clone(), road_text(fill));
+        }
+        RoadmapGroup => {
+            // a group of items set aside: a rounded area with its title at the top
+            let col = shape.border_color.map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])).unwrap_or(Color32::from_gray(150));
+            let style = shape.border_style.unwrap_or(crate::model::BORDER_SOLID);
+            let rad = 8.0 * z;
+            painter.rect_filled(r, rad.min(r.height() / 2.0).min(r.width() / 2.0), fill);
+            topic_outline(painter, &rounded_rect_points(r, rad), Stroke::new(stroke.width, col), style, z);
+            if !look.icon {
+                text_at(painter, look, Pos2::new(r.center().x, r.top() + 6.0 * z), Align2::CENTER_TOP, &shape.name, f.clone(), road_text(fill));
+            }
+        }
+        RoadmapLegend => {
+            // the statuses' key: a chip per status, two to a row
+            painter.rect(r, 4.0 * z, fill, Stroke::new(stroke.width, Color32::from_gray(170)), StrokeKind::Middle);
+            let pad = 6.0 * z;
+            let inner = r.shrink(pad);
+            let rows = crate::model::ROAD_STATUSES.len().div_ceil(2) as f32;
+            let (cw, ch) = (inner.width() / 2.0, inner.height() / rows);
+            for (i, (_, c)) in crate::model::ROAD_STATUSES.iter().enumerate() {
+                let cell = Rect::from_min_size(inner.min + Vec2::new((i % 2) as f32 * cw, (i / 2) as f32 * ch), Vec2::new(cw, ch)).shrink(3.0 * z);
+                let cf = match c {
+                    Some(c) => Color32::from_rgb(c[0], c[1], c[2]),
+                    None => look.fill(RoadmapItem),
+                };
+                let rad = (4.0 * z).min(cell.height() / 2.0);
+                painter.rect(cell, rad, cf, Stroke::new(stroke.width, if look.dark { line } else { Color32::BLACK }), StrokeKind::Middle);
+                if let Some(t) = shape.attributes.get(i) {
+                    centered_lines(painter, look, cell, t, fk.clone(), road_text(cf));
+                }
             }
         }
         RelGroup => {
@@ -2467,6 +2565,9 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
                 ShapeKind::Text => (40.0, 40.0),
                 ShapeKind::TimeAxis => (60.0, 26.0),
                 ShapeKind::TimeEvent => (40.0, 40.0),
+                ShapeKind::RoadmapBoard => (130.0, 80.0),
+                ShapeKind::RoadmapItem => (90.0, 30.0),
+                ShapeKind::RoadmapGroup => (90.0, 110.0),
                 k => k.default_size(),
             };
             let avail = rect.shrink(1.0);
@@ -2510,6 +2611,13 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
             };
             if kind == ShapeKind::Constraint {
                 shape.name = "{}".into();
+            }
+            if kind == ShapeKind::RoadmapBoard {
+                shape.attributes = vec![String::new(); 3];
+                shape.partitions = Some(vec![crate::model::Partition { name: String::new(), size: 40.0 }, crate::model::Partition { name: String::new(), size: 40.0 }]);
+            }
+            if kind == ShapeKind::RoadmapItem {
+                shape.fill = Some([255, 240, 40, 255]);
             }
             // icons keep the frame visible at tiny sizes
             draw_shape(painter, &cam, &shape, &icon_look, opts);
