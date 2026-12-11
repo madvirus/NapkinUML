@@ -21,12 +21,13 @@ UML 9종:
 * 오브젝트 다이어그램
 * 패키지 다이어그램
 
-기타 5종:
+기타 6종:
 * ER 다이어그램
 * 네트워크 다이어그램
 * 마인드맵
 * 타임라인 다이어그램
 * 관계도
+* 스윔레인 로드맵
 
 *클래스 다이어그램*
 ![class diagram](docs/napkinuml-shot.png)
@@ -51,6 +52,9 @@ UML 9종:
 
 *관계도*
 ![relation diagram](docs/napkinuml-relation.png)
+
+*스윔레인 로드맵*
+![relation diagram](docs/napkinuml-swimlane-roadmap.png)
 
 ## 실험 기능
 
