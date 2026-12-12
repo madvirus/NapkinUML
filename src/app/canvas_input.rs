@@ -61,7 +61,9 @@ impl UmlApp {
         if resp.clicked_by(PointerButton::Primary) && knob.is_none() {
             if let Some(p) = pointer {
                 // a click on an activation bar selects the bar
-                let bar_hit = self.tool == Tool::Select && !shift && self.bar_click(d, cam, p);
+                // a click on a shape's connect handle opens its menu of line kinds
+                let handle_hit = self.tool == Tool::Select && self.handle_click(d, cam, p);
+                let bar_hit = !handle_hit && self.tool == Tool::Select && !shift && self.bar_click(d, cam, p);
                 match self.tool {
                     Tool::Shape(kind) => {
                         self.commit_edit();
@@ -78,7 +80,7 @@ impl UmlApp {
                             }
                         }
                     }
-                    Tool::Select if bar_hit => {}
+                    Tool::Select if handle_hit || bar_hit => {}
                     Tool::Select => match self.label_at(p).map(|t| t.owner()).or_else(|| self.hit_any(cam, p)) {
                         Some(EditTarget::Shape(id)) => {
                             if shift {

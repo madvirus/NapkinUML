@@ -382,3 +382,78 @@ pub fn base_name(kind: ShapeKind) -> &'static str {
         _ => "",
     }
 }
+
+/// The line a diagram draws when none is picked from the toolbox: what the C key, a shape's
+/// connect handle and Alt+drag use. None for diagrams whose only line is the Anchor.
+pub fn diagram_conn(kind: DiagramKind) -> Option<ConnKind> {
+    use ConnKind as C;
+    Some(match kind {
+        DiagramKind::Class | DiagramKind::Component | DiagramKind::Deployment | DiagramKind::UseCase => C::Association,
+        DiagramKind::Sequence => C::Message,
+        DiagramKind::StateMachine => C::Transition,
+        DiagramKind::Activity => C::ControlFlow,
+        DiagramKind::Object | DiagramKind::Network => C::Link,
+        DiagramKind::Package => C::Dependency,
+        DiagramKind::Erd => C::OneToMany,
+        DiagramKind::Relationship => C::RelLine,
+        DiagramKind::Roadmap => C::RelArrow,
+        DiagramKind::MindMap | DiagramKind::Timeline => return None,
+    })
+}
+
+/// The line kinds a diagram's toolbox offers, in toolbox order, with their labels.
+pub fn conn_kinds(kind: DiagramKind) -> Vec<(ConnKind, &'static str)> {
+    palette(kind).into_iter().filter_map(|e| if let Tool::Conn(k) = e.tool { Some((k, e.label)) } else { None }).collect()
+}
+
+/// The line drawn from a shape without picking a tool (connect handle, Alt+drag): a Note's is
+/// the Anchor, other shapes take `chosen` (the line last picked from a handle's menu) or the
+/// diagram's own. None for shapes lines don't start from: free text, swimlanes, fragments,
+/// zones and groups, a roadmap's board and legend, a time axis, and mind map topics.
+pub fn quick_conn(diagram: DiagramKind, source: ShapeKind, chosen: Option<ConnKind>) -> Option<ConnKind> {
+    use ShapeKind as K;
+    if source == K::Note {
+        return Some(ConnKind::Anchor);
+    }
+    let no_lines = matches!(
+        source,
+        K::Text | K::AltFragment | K::LoopFragment | K::NetworkZone | K::RelGroup | K::RoadmapGroup | K::RoadmapLegend | K::TimeAxis | K::CentralTopic | K::Topic
+    ) || source.is_swimlane();
+    if no_lines {
+        return None;
+    }
+    diagram_line(diagram, chosen)
+}
+
+/// The line the C key picks: `chosen` (the line last picked from a handle's menu) when this
+/// diagram's toolbox has it, otherwise the diagram's own.
+pub fn diagram_line(diagram: DiagramKind, chosen: Option<ConnKind>) -> Option<ConnKind> {
+    chosen.filter(|k| conn_kinds(diagram).iter().any(|(c, _)| c == k)).or_else(|| diagram_conn(diagram))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_diagram_conn_is_in_its_toolbox() {
+        for kind in DiagramKind::ALL {
+            if let Some(c) = diagram_conn(kind) {
+                assert!(conn_kinds(kind).iter().any(|(k, _)| *k == c), "{kind:?}: {c:?} not in the toolbox");
+            }
+        }
+    }
+
+    #[test]
+    fn quick_conn_rules() {
+        assert_eq!(quick_conn(DiagramKind::Class, ShapeKind::Class, None), Some(ConnKind::Association));
+        assert_eq!(quick_conn(DiagramKind::Class, ShapeKind::Class, Some(ConnKind::Generalization)), Some(ConnKind::Generalization));
+        // a line another diagram's menu picked falls back to this diagram's own
+        assert_eq!(quick_conn(DiagramKind::Activity, ShapeKind::Action, Some(ConnKind::Generalization)), Some(ConnKind::ControlFlow));
+        assert_eq!(quick_conn(DiagramKind::Activity, ShapeKind::Note, Some(ConnKind::ObjectFlow)), Some(ConnKind::Anchor));
+        assert_eq!(quick_conn(DiagramKind::Activity, ShapeKind::VerticalSwimlane, None), None);
+        assert_eq!(quick_conn(DiagramKind::MindMap, ShapeKind::Topic, None), None);
+        assert_eq!(quick_conn(DiagramKind::Timeline, ShapeKind::TimeEvent, None), None);
+        assert_eq!(quick_conn(DiagramKind::Timeline, ShapeKind::Note, None), Some(ConnKind::Anchor));
+    }
+}

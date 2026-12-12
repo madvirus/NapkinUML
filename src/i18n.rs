@@ -466,6 +466,8 @@ fn korean(s: &str) -> Option<&'static str> {
         "Use it under either the MIT or the Apache 2.0 license." => "MIT 또는 Apache 2.0 중 원하는 라이선스로 쓸 수 있습니다.",
         "GitHub:" => "깃허브:",
         "Create" => "만들기",
+        "Line Type" => "선 종류",
+        "Drag: connect · Click: line type" => "끌기: 연결 · 클릭: 선 종류",
         "Show/Hide Property" => "프로퍼티 창 보이기/감추기",
         "Show Property" => "프로퍼티 창 보이기",
         "Add Partition" => "파티션 추가",

@@ -342,10 +342,10 @@ impl UmlApp {
                 let r = Rect::from_two_pos(*start, *cur);
                 painter.rect(r, 0.0, look.accent().linear_multiply(0.08), Stroke::new(1.0_f32, look.accent()), StrokeKind::Middle);
             }
-            Drag::Connect { from, cur, start: press } => {
+            Drag::Connect { from, kind: ck, cur, start: press } => {
                 if let Some(s) = d.shape(*from) {
                     let r = cam.rect(s);
-                    let seq_msg = d.kind == DiagramKind::Sequence && s.kind.is_lifeline() && matches!(self.tool, Tool::Conn(ConnKind::Message | ConnKind::AsyncMessage));
+                    let seq_msg = d.kind == DiagramKind::Sequence && s.kind.is_lifeline() && matches!(ck, ConnKind::Message | ConnKind::AsyncMessage);
                     let over_other = self.hit_shape(&d, &cam, *cur, true).map(|id| id != *from && d.shape(id).map(|o| o.kind.is_lifeline()).unwrap_or(false)).unwrap_or(false);
                     if seq_msg && !over_other && (cur.x - r.center().x).abs() < SELF_REACH * cam.zoom {
                         // back near its own lifeline: it will be a self message
@@ -359,8 +359,8 @@ impl UmlApp {
                         painter.line_segment([start, *cur], Stroke::new(1.5_f32, look.accent()));
                         // Connect and Create: over empty space a "+" in a ring marks where the
                         // shape picked from the menu will go
-                        if let Tool::Conn(ck) = self.tool {
-                            if pick_default(d.kind, ck, s.kind).is_some() && self.hit_shape(&d, &cam, *cur, true).map(|id| d.shape(id).map(|o| counts_as_empty(o.kind)).unwrap_or(false)).unwrap_or(true) {
+                        {
+                            if pick_default(d.kind, *ck, s.kind).is_some() && self.hit_shape(&d, &cam, *cur, true).map(|id| d.shape(id).map(|o| counts_as_empty(o.kind)).unwrap_or(false)).unwrap_or(true) {
                                 let st = Stroke::new(1.2_f32, look.accent());
                                 let ring: Vec<Pos2> = (0..=24).map(|i| *cur + Vec2::angled(i as f32 / 24.0 * std::f32::consts::TAU) * 16.0).collect();
                                 for seg in ring.chunks(2) {
@@ -382,6 +382,7 @@ impl UmlApp {
             painter.text(rect.left_bottom() + Vec2::new(8.0, -8.0), Align2::LEFT_BOTTOM, format!("✚ {label}"), egui::FontId::proportional(12.0), look.accent());
         }
 
+        self.conn_handle(ui.ctx(), &painter, &cam, &d, &look, rect, resp.hover_pos());
         self.conn_picker(ui.ctx(), &cam, &d, rect, &look);
         self.inline_editor(ui.ctx(), &cam);
     }
@@ -407,6 +408,9 @@ impl UmlApp {
             let p = pointer?;
             if let Tool::Shape(_) | Tool::Conn(_) = self.tool {
                 return Some(C::Crosshair);
+            }
+            if self.over_handle(d, cam, p) {
+                return Some(C::Grab);
             }
             if let Some((_, top, bottom)) = self.bar_handles(d, cam) {
                 if (p - top).length() < 8.0 || (p - bottom).length() < 8.0 {

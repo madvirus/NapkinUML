@@ -6,7 +6,8 @@ use super::*;
 /// person did it, without touching the real mouse or keyboard. Steps are separated by `;`:
 /// `click x y`, `dclick x y`, `rclick x y`, `drag x0 y0 x1 y1` (window pixels, as in the pictures),
 /// `press x y`, `move x y` and `release` (a drag in pieces, to photograph it held), `key <Name>`
-/// (an egui key name: ArrowDown, Enter, F2, Escape...), `type <text>`, `wait <frames>` and
+/// (an egui key name: ArrowDown, Enter, F2, Escape...), `type <text>`, `hold alt|shift|ctrl|none`
+/// (modifier keys held from then on, e.g. around a drag), `wait <frames>` and
 /// `shot <name>` (saves <picture>-<name>.png beside the --screenshot picture). Each step
 /// waits 12 frames after the one before; the --screenshot picture comes after the last.
 pub(super) struct Player {
@@ -16,12 +17,14 @@ pub(super) struct Player {
     /// Events still to give, one frame's worth per entry.
     queue: std::collections::VecDeque<Vec<egui::Event>>,
     pub(super) done_frame: Option<u32>,
+    /// Modifier keys the script holds down (`hold`).
+    held: Modifiers,
 }
 
 impl Player {
     pub(super) fn new(script: &str) -> Self {
         let steps = script.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        Player { steps, next: 0, wait: 40, queue: Default::default(), done_frame: None }
+        Player { steps, next: 0, wait: 40, queue: Default::default(), done_frame: None, held: Modifiers::NONE }
     }
 }
 
@@ -30,6 +33,9 @@ impl UmlApp {
         let Some(frames) = self.screenshot.as_ref().map(|s| s.1) else { return };
         let shot_base = self.screenshot.as_ref().map(|s| s.0.clone()).unwrap_or_default();
         let Some(pl) = self.player.as_mut() else { return };
+        if pl.held != Modifiers::NONE {
+            raw.modifiers = pl.held;
+        }
         if let Some(ev) = pl.queue.pop_front() {
             raw.events.extend(ev);
             return;
@@ -53,7 +59,7 @@ impl UmlApp {
         let rest = parts.next().unwrap_or("").trim().to_string();
         let nums: Vec<f32> = rest.split_whitespace().filter_map(|n| n.parse().ok()).collect();
         let at = Pos2::new(nums.first().copied().unwrap_or(0.0) / ppp, nums.get(1).copied().unwrap_or(0.0) / ppp);
-        let m = Modifiers::NONE;
+        let m = pl.held;
         let button = |b: PointerButton, pressed: bool| egui::Event::PointerButton { pos: at, button: b, pressed, modifiers: m };
         match cmd {
             "click" | "rclick" => {
@@ -113,6 +119,21 @@ impl UmlApp {
                 }
             }
             "type" => pl.queue.push_back(vec![egui::Event::Text(rest.clone())]),
+            "hold" => {
+                let mut held = Modifiers::NONE;
+                for k in rest.split('+') {
+                    match k.trim().to_ascii_lowercase().as_str() {
+                        "alt" => held.alt = true,
+                        "shift" => held.shift = true,
+                        "ctrl" => {
+                            held.ctrl = true;
+                            held.command = true;
+                        }
+                        _ => {}
+                    }
+                }
+                pl.held = held;
+            }
             "wait" => pl.wait = nums.first().map(|n| *n as u32).unwrap_or(12),
             "shot" => {
                 let stem = shot_base.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();

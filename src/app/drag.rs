@@ -26,7 +26,12 @@ impl UmlApp {
         match self.tool {
             Tool::Conn(kind) => self.start_connect(cam, d, kind, origin, dp),
             Tool::Shape(_) => {}
-            Tool::Select => self.start_select(cam, d, origin, dp, shift),
+            Tool::Select => {
+                let alt = ctx.input(|i| i.modifiers.alt);
+                if !self.start_quick_connect(cam, d, origin, dp, alt) {
+                    self.start_select(cam, d, origin, dp, shift);
+                }
+            }
         }
     }
 
@@ -34,10 +39,10 @@ impl UmlApp {
         if kind == ConnKind::Anchor {
             // a note can be attached to a shape or to a line (e.g. a message)
             if let Some(EditTarget::Shape(id) | EditTarget::Conn(id)) = self.hit_any(cam, origin) {
-                self.drag = Drag::Connect { from: id, start: dp, cur: origin };
+                self.drag = Drag::Connect { from: id, kind, start: dp, cur: origin };
             }
         } else if let Some(id) = self.hit_shape(d, cam, origin, true) {
-            self.drag = Drag::Connect { from: id, start: dp, cur: origin };
+            self.drag = Drag::Connect { from: id, kind, start: dp, cur: origin };
         }
     }
 
@@ -416,7 +421,7 @@ impl UmlApp {
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         match drag {
             Drag::Rubber { start, cur } => self.finish_rubber(cam, d, start, cur),
-            Drag::Connect { from, start, cur } => self.finish_connect(cam, d, from, start, cur),
+            Drag::Connect { from, kind, start, cur } => self.finish_connect(cam, d, from, kind, start, cur),
             Drag::PartEdge { id, orig, .. } => self.finish_part_edge(id, &orig),
             Drag::Divider { id, idx, orig } => self.finish_divider(id, idx, orig),
             Drag::BarEdge { lifeline, splits0, spans0, .. } => self.finish_bar_edge(lifeline, &splits0, &spans0),
@@ -439,8 +444,7 @@ impl UmlApp {
         }
     }
 
-    fn finish_connect(&mut self, cam: &Cam, d: &Diagram, from: u64, start: (f32, f32), cur: Pos2) {
-        let Tool::Conn(kind) = self.tool else { return };
+    fn finish_connect(&mut self, cam: &Cam, d: &Diagram, from: u64, kind: ConnKind, start: (f32, f32), cur: Pos2) {
         if kind == ConnKind::Anchor {
             if let Some(EditTarget::Shape(to) | EditTarget::Conn(to)) = self.hit_any(cam, cur) {
                 self.create_anchor(from, to);

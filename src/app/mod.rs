@@ -27,6 +27,7 @@ mod canvas;
 mod canvas_input;
 mod drag;
 mod conn_pick;
+mod conn_handle;
 mod inline_edit;
 mod mindmap;
 mod dialogs;
@@ -42,6 +43,7 @@ use navigator::*;
 use properties::*;
 use canvas::*;
 use conn_pick::*;
+use conn_handle::*;
 use inline_edit::*;
 use dialogs::*;
 use screenshot::Player;
@@ -71,7 +73,8 @@ enum Drag {
     MoveLine { id: u64, start: (f32, f32), from0: (f32, f32), to0: (f32, f32), points0: Vec<(f32, f32)> },
     Resize { id: u64, corner: usize, orig: (f32, f32, f32, f32), start: (f32, f32) },
     Rubber { start: Pos2, cur: Pos2 },
-    Connect { from: u64, start: (f32, f32), cur: Pos2 },
+    /// A line being drawn from a shape: with a line tool, from a shape's connect handle or with Alt.
+    Connect { from: u64, kind: ConnKind, start: (f32, f32), cur: Pos2 },
     MoveMessage { id: u64, orig: f32, start: f32 },
     /// Dragging the top or bottom handle of a selected activation: the bar as it was, and the
     /// lifeline's splits and stretches before the drag (each frame starts again from them).
@@ -173,6 +176,8 @@ pub struct UmlApp {
     /// Connect and Create: a line released on empty space waits here while the person picks
     /// what to create at that point.
     conn_pick: Option<ConnPick>,
+    /// The connect handle beside a shape and the line its menu last picked (see conn_handle.rs).
+    handle: ConnHandle,
     /// Right-clicked inside a swimlane: (swimlane, distance along it).
     lane_menu: Option<(u64, f32)>,
     /// Screen pixels per point, as of this frame.
@@ -284,6 +289,7 @@ impl UmlApp {
             sel_bar: None,
             alt_menu: None,
             conn_pick: None,
+            handle: ConnHandle::default(),
             lane_menu: None,
             ppp: 1.0,
             status: String::new(),

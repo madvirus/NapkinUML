@@ -854,6 +854,13 @@ impl UmlApp {
             self.drag = Drag::None;
             self.clear_selection();
         }
+        // C: the diagram's line tool; V: back to Select
+        if !self.tree_focus && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::C)) {
+            self.pick_line_tool();
+        }
+        if !self.tree_focus && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::V)) {
+            self.tool = Tool::Select;
+        }
         if ctx.input(|i| i.key_pressed(Key::F2)) {
             if let Some(&id) = self.sel_shapes.first() {
                 self.start_edit(Some(EditTarget::Shape(id)));
