@@ -91,6 +91,7 @@ impl UmlApp {
             markers: Vec::new(),
             timeline: None,
             image: None,
+            legend_colors: if kind == ShapeKind::RoadmapLegend { crate::model::road_default_legend_colors() } else { vec![] },
             splits: Vec::new(),
             act_spans: Vec::new(),
             dividers: None,

@@ -275,7 +275,7 @@ fn palette_base(kind: DiagramKind) -> Vec<PaletteEntry> {
         DiagramKind::Roadmap => vec![
             s(K::RoadmapBoard, "Board", "the roadmap: time columns (typed one per line in its properties) across lanes; drag the line between lanes to resize them, double-click a lane's name to rename it"),
             s(K::RoadmapItem, "Item", "a piece of work: a bar in a lane across the columns it takes; its status (in progress, planned, unclear, at risk, done) gives its colour"),
-            s(K::RoadmapLegend, "Legend", "the key to the statuses' colours (its labels are set in its properties)"),
+            s(K::RoadmapLegend, "Legend", "the key to the statuses' colours (its labels, colours and number are set in its properties)"),
             s(K::RoadmapGroup, "Group", "a labelled area for items set aside (candidates, ideas); it moves with what is in it"),
             NOTE,
             c(ConnKind::RelArrow, "Arrow", "a dependency: one piece of work leads to the other"),

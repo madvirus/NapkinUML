@@ -687,6 +687,10 @@ pub struct Shape {
     /// A relationship node's picture: PNG as base64 text (`picture`), shown filling the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// A roadmap legend's chip colours, one per label in `attributes` (empty: a legend from
+    /// before they could be changed, the five `ROAD_STATUSES`); see `legend_entries`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legend_colors: Vec<[u8; 4]>,
 }
 
 /// A timeline axis: the period it spans (`start` at its left or top end, `end` at the other),
@@ -1094,12 +1098,57 @@ pub const ROAD_STATUSES: [(&str, Option<[u8; 3]>); 5] = [
     ("At risk", Some([229, 57, 53])),
     ("Done", Some([214, 232, 248])),
 ];
-/// The status a roadmap item's fill stands for, if it is one of them.
-pub fn road_status(fill: Option<[u8; 4]>) -> Option<usize> {
-    match fill {
-        None => Some(0),
-        Some(f) => ROAD_STATUSES.iter().position(|(_, c)| c.map(|c| c[0] == f[0] && c[1] == f[1] && c[2] == f[2]).unwrap_or(f[0] == 255 && f[1] == 255 && f[2] == 255)),
+/// The fewest and most chips a roadmap legend has.
+pub const ROAD_LEGEND_MIN: usize = 1;
+pub const ROAD_LEGEND_MAX: usize = 10;
+/// The colour a new legend chip starts with.
+pub const ROAD_LEGEND_NEW: [u8; 3] = [220, 220, 220];
+/// A `ROAD_STATUSES` fill as a colour (plain white for "In progress").
+pub fn road_status_rgb(c: Option<[u8; 3]>) -> [u8; 3] {
+    c.unwrap_or([255, 255, 255])
+}
+/// The colours a new roadmap legend starts with: the statuses'.
+pub fn road_default_legend_colors() -> Vec<[u8; 4]> {
+    ROAD_STATUSES
+        .iter()
+        .map(|(_, c)| {
+            let c = road_status_rgb(*c);
+            [c[0], c[1], c[2], 255]
+        })
+        .collect()
+}
+/// A roadmap legend's chips, in order: (label, colour). A legend from before its colours could
+/// be changed has the five statuses; there is always at least one chip and at most ten.
+pub fn legend_entries(s: &Shape) -> Vec<(String, [u8; 3])> {
+    let label = |i: usize| s.attributes.get(i).cloned().unwrap_or_default();
+    let mut v: Vec<(String, [u8; 3])> = if s.legend_colors.is_empty() {
+        ROAD_STATUSES.iter().enumerate().map(|(i, (_, c))| (label(i), road_status_rgb(*c))).collect()
+    } else {
+        s.legend_colors.iter().enumerate().map(|(i, c)| (label(i), [c[0], c[1], c[2]])).collect()
+    };
+    v.truncate(ROAD_LEGEND_MAX);
+    if v.len() < ROAD_LEGEND_MIN {
+        v.push((label(0), road_status_rgb(ROAD_STATUSES[0].1)));
     }
+    v
+}
+/// Store `entries` as legend `s`'s labels and colours.
+pub fn set_legend_entries(s: &mut Shape, entries: &[(String, [u8; 3])]) {
+    s.attributes = entries.iter().map(|(l, _)| l.clone()).collect();
+    s.legend_colors = entries.iter().map(|(_, c)| [c[0], c[1], c[2], 255]).collect();
+}
+/// The diagram's roadmap legend (its first), whose chips are the items' statuses.
+pub fn road_legend(d: &Diagram) -> Option<&Shape> {
+    d.shapes.iter().find(|s| s.kind == ShapeKind::RoadmapLegend)
+}
+/// A roadmap item's fill as a colour (no fill: plain white).
+pub fn road_fill_rgb(fill: Option<[u8; 4]>) -> [u8; 3] {
+    fill.map(|f| [f[0], f[1], f[2]]).unwrap_or([255, 255, 255])
+}
+/// Which of the status colours `colors` a roadmap item's fill stands for, if any.
+pub fn road_status(fill: Option<[u8; 4]>, colors: &[[u8; 3]]) -> Option<usize> {
+    let f = road_fill_rgb(fill);
+    colors.iter().position(|c| *c == f)
 }
 
 /// Thickness of a swimlane's header strips (its name, and each partition's name).
@@ -1175,6 +1224,7 @@ impl Shape {
             markers: Vec::new(),
             timeline: None,
             image: None,
+            legend_colors: Vec::new(),
             splits: Vec::new(),
             act_spans: Vec::new(),
             dividers: None,
@@ -2059,6 +2109,9 @@ impl Project {
         item(&mut b, 2.2, 3.5, 530.0, "Point park", Some(unclear));
         let legend = b.shape_h(S::RoadmapLegend, board_w + 24.0, 0.0, 150.0, 104.0, "");
         b.attrs(legend, &ROAD_STATUSES.map(|(n, _)| n));
+        if let Some(l) = b.p.diagram_mut(b.did).unwrap().shape_mut(legend) {
+            l.legend_colors = road_default_legend_colors();
+        }
         let group = b.shape_h(S::RoadmapGroup, board_w + 14.0, 300.0, 170.0, 230.0, "Candidates");
         let _ = group;
         let cand = |b: &mut Builder, y: f32, name: &str| {
@@ -2376,6 +2429,24 @@ pub fn shift_lane_contents(dm: &mut Diagram, lane: &Shape, from: f32, delta: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roadmap_legend_entries() {
+        // a legend from before its colours could be changed: the five statuses
+        let mut s = Shape::new(1, ShapeKind::RoadmapLegend, 0.0, 0.0, 150.0, 104.0);
+        s.attributes = vec!["a".into(), "b".into()];
+        let e = legend_entries(&s);
+        assert_eq!(e.len(), 5);
+        assert_eq!(e[0], ("a".to_string(), [255, 255, 255]));
+        assert_eq!(e[2].0, "");
+        assert_eq!(road_status(None, &e.iter().map(|(_, c)| *c).collect::<Vec<_>>()), Some(0));
+        // set entries, kept within one to ten
+        set_legend_entries(&mut s, &[("x".into(), [1, 2, 3])]);
+        assert_eq!(legend_entries(&s), vec![("x".to_string(), [1, 2, 3])]);
+        s.legend_colors = vec![[9, 9, 9, 255]; 12];
+        assert_eq!(legend_entries(&s).len(), ROAD_LEGEND_MAX);
+        assert_eq!(road_status(Some([9, 9, 9, 255]), &[[1, 1, 1], [9, 9, 9]]), Some(1));
+    }
 
     #[test]
     fn stereotypes_read_old_files_and_save_one_as_a_string() {

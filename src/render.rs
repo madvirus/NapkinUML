@@ -364,8 +364,10 @@ pub fn min_size(ctx: &egui::Context, shape: &Shape, opts: &ProjectOptions, look:
             if shape.kind == RoadmapGroup { Vec2::new(w + 30.0, h + 30.0) } else { Vec2::new(w + 14.0, h + 6.0) }
         }
         RoadmapLegend => {
-            let w = shape.attributes.iter().map(|l| text_width(ctx, l, ts)).fold(0.0, f32::max);
-            Vec2::new((w + 18.0) * 2.0 + 16.0, 3.0 * (lh + 8.0) + 16.0)
+            let entries = crate::model::legend_entries(shape);
+            let w = entries.iter().map(|(l, _)| text_width(ctx, l, ts)).fold(0.0, f32::max);
+            let rows = entries.len().div_ceil(2) as f32;
+            Vec2::new((w + 18.0) * 2.0 + 16.0, rows * (lh + 8.0) + 16.0)
         }
         RoadmapBoard => Vec2::new(crate::model::ROAD_LABEL_W + 60.0, 60.0),
         // a topic's name may have line breaks: as wide as its longest line, as tall as its lines
@@ -1496,19 +1498,15 @@ pub fn draw_shape(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look, opts
             painter.rect(r, 4.0 * z, fill, Stroke::new(stroke.width, Color32::from_gray(170)), StrokeKind::Middle);
             let pad = 6.0 * z;
             let inner = r.shrink(pad);
-            let rows = crate::model::ROAD_STATUSES.len().div_ceil(2) as f32;
+            let entries = crate::model::legend_entries(shape);
+            let rows = entries.len().div_ceil(2) as f32;
             let (cw, ch) = (inner.width() / 2.0, inner.height() / rows);
-            for (i, (_, c)) in crate::model::ROAD_STATUSES.iter().enumerate() {
+            for (i, (t, c)) in entries.iter().enumerate() {
                 let cell = Rect::from_min_size(inner.min + Vec2::new((i % 2) as f32 * cw, (i / 2) as f32 * ch), Vec2::new(cw, ch)).shrink(3.0 * z);
-                let cf = match c {
-                    Some(c) => Color32::from_rgb(c[0], c[1], c[2]),
-                    None => look.fill(RoadmapItem),
-                };
+                let cf = Color32::from_rgb(c[0], c[1], c[2]);
                 let rad = (4.0 * z).min(cell.height() / 2.0);
                 painter.rect(cell, rad, cf, Stroke::new(stroke.width, if look.dark { line } else { Color32::BLACK }), StrokeKind::Middle);
-                if let Some(t) = shape.attributes.get(i) {
-                    centered_lines(painter, look, cell, t, fk.clone(), road_text(cf));
-                }
+                centered_lines(painter, look, cell, t, fk.clone(), road_text(cf));
             }
         }
         RelGroup => {
@@ -2603,6 +2601,7 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
             markers: Vec::new(),
             timeline: None,
             image: None,
+            legend_colors: Vec::new(),
                 splits: Vec::new(),
                 act_spans: Vec::new(),
                 dividers: None,

@@ -313,6 +313,8 @@ impl UmlApp {
         let mut field_changed: Option<u8> = None;
         // a timeline axis turned between across and down: its events move with it
         let mut turned = false;
+        // a roadmap legend chip's colour changed or a chip went: the items in (old) take (new)
+        let mut recolor: Option<([u8; 3], [u8; 3])> = None;
         // a picture file that couldn't be read
         let mut picture_error: Option<String> = None;
         ui.label(egui::RichText::new(palette::label_for(d.kind, Tool::Shape(s.kind))).strong());
@@ -610,28 +612,105 @@ impl UmlApp {
                 ui.end_row();
             }
             if s.kind == ShapeKind::RoadmapItem {
-                // the item's status, which is its fill
+                // the item's status, which is its fill: one of the diagram legend's chips
                 use crate::model::ROAD_STATUSES;
-                let cur = crate::model::road_status(s.fill);
+                let entries: Vec<(String, [u8; 3])> = match crate::model::road_legend(d) {
+                    Some(l) => crate::model::legend_entries(l).into_iter().enumerate().map(|(i, (n, c))| (if n.trim().is_empty() { format!("#{}", i + 1) } else { n }, c)).collect(),
+                    None => ROAD_STATUSES.iter().map(|(n, c)| (tr(lang, n).to_string(), crate::model::road_status_rgb(*c))).collect(),
+                };
+                let colors: Vec<[u8; 3]> = entries.iter().map(|(_, c)| *c).collect();
+                let cur = crate::model::road_status(s.fill, &colors);
+                let swatch = |ui: &mut egui::Ui, c: [u8; 3]| {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                    ui.painter().rect(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]), egui::Stroke::new(1.0_f32,Color32::from_gray(120)), egui::StrokeKind::Middle);
+                };
                 ui.label(tr(lang, "Status"));
-                egui::ComboBox::from_id_salt("road_status").width(120.0).selected_text(cur.map(|i| tr(lang, ROAD_STATUSES[i].0)).unwrap_or("-")).show_ui(ui, |ui| {
-                    for (i, (n, c)) in ROAD_STATUSES.iter().enumerate() {
-                        if ui.selectable_label(cur == Some(i), tr(lang, n)).clicked() && cur != Some(i) {
-                            s.fill = c.map(|c| [c[0], c[1], c[2], 255]);
-                            field_changed = Some(31);
-                        }
+                ui.horizontal(|ui| {
+                    if let Some(i) = cur {
+                        swatch(ui, colors[i]);
                     }
+                    egui::ComboBox::from_id_salt("road_status").width(120.0).selected_text(cur.map(|i| entries[i].0.clone()).unwrap_or_else(|| "-".into())).show_ui(ui, |ui| {
+                        for (i, (n, c)) in entries.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                swatch(ui, *c);
+                                if ui.selectable_label(cur == Some(i), n).clicked() && cur != Some(i) {
+                                    s.fill = Some([c[0], c[1], c[2], 255]);
+                                    field_changed = Some(31);
+                                }
+                            });
+                        }
+                    });
                 });
                 ui.end_row();
             }
             if s.kind == ShapeKind::RoadmapLegend {
-                // the statuses' labels, in the legend's order
+                // the chips, in order: each its colour and label; moved, removed or added
+                use crate::model::{ROAD_LEGEND_MAX, ROAD_LEGEND_MIN};
+                let before = crate::model::legend_entries(&s);
+                let mut entries = before.clone();
+                let n = entries.len();
+                // (index, what): 0 up, 1 down, 2 remove
+                let mut action: Option<(usize, u8)> = None;
+                let mut added = false;
                 ui.label(tr(lang, "Labels"));
-                let mut text = s.attributes.join("\n");
-                let te = egui::TextEdit::multiline(&mut text).desired_rows(5).desired_width(f32::INFINITY);
-                if ui.add(te).on_hover_text(tr(lang, "One label per status, in the legend's order.")).changed() {
-                    s.attributes = text.split('\n').map(|l| l.to_string()).collect();
-                    field_changed = Some(32);
+                ui.vertical(|ui| {
+                    for (i, (label, c)) in entries.iter_mut().enumerate() {
+                        ui.push_id(("legend_row", i), |ui| {
+                            ui.horizontal(|ui| {
+                                let mut col = Color32::from_rgb(c[0], c[1], c[2]);
+                                if ui.color_edit_button_srgba(&mut col).changed() {
+                                    let new = [col.r(), col.g(), col.b()];
+                                    // the items in the old colour take the new one
+                                    recolor = Some((*c, new));
+                                    *c = new;
+                                    field_changed = Some(33);
+                                }
+                                if ui.add(egui::TextEdit::singleline(label).desired_width(90.0)).changed() {
+                                    field_changed = Some(32);
+                                }
+                                if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text(tr(lang, "Move up")).clicked() {
+                                    action = Some((i, 0));
+                                }
+                                if ui.add_enabled(i + 1 < n, egui::Button::new("↓").small()).on_hover_text(tr(lang, "Move down")).clicked() {
+                                    action = Some((i, 1));
+                                }
+                                let can = n > ROAD_LEGEND_MIN;
+                                let del = ui.add_enabled(can, egui::Button::new("×").small());
+                                let del = if can { del.on_hover_text(tr(lang, "Delete")) } else { del.on_disabled_hover_text(tr(lang, "A legend keeps at least one label.")) };
+                                if del.clicked() {
+                                    action = Some((i, 2));
+                                }
+                            });
+                        });
+                    }
+                    let can = n < ROAD_LEGEND_MAX;
+                    let add = ui.add_enabled(can, egui::Button::new(format!("+ {}", tr(lang, "Add"))).small());
+                    let add = if can { add } else { add.on_disabled_hover_text(tr(lang, "A legend has at most ten labels.")) };
+                    if add.clicked() {
+                        added = true;
+                    }
+                });
+                if added {
+                    entries.push((String::new(), crate::model::ROAD_LEGEND_NEW));
+                }
+                match action {
+                    Some((i, 0)) => entries.swap(i, i - 1),
+                    Some((i, 1)) => entries.swap(i, i + 1),
+                    Some((i, _)) => {
+                        let (_, gone) = entries.remove(i);
+                        // the items with the removed status take the first one, unless another
+                        // chip still has that colour
+                        if !entries.iter().any(|(_, c)| *c == gone) {
+                            recolor = Some((gone, entries[0].1));
+                        }
+                    }
+                    None => {}
+                }
+                if added || action.is_some() {
+                    field_changed = Some(34);
+                }
+                if field_changed.is_some() {
+                    crate::model::set_legend_entries(&mut s, &entries);
                 }
                 ui.end_row();
             }
@@ -890,7 +969,25 @@ impl UmlApp {
                     s.h = (s.h + after - before).max(render::min_size(ui.ctx(), &s, &opts, &look).y).max(20.0);
                 }
             }
+            if s.kind == ShapeKind::RoadmapLegend && f == 34 {
+                // more or fewer chips: the legend fits its rows
+                let opts = self.project.as_ref().map(|p| p.options.clone()).unwrap_or_default();
+                let before = self.diag().and_then(|d| d.shapes.iter().find(|t| t.id == s.id)).map(|t| crate::model::legend_entries(t).len());
+                if before != Some(crate::model::legend_entries(&s).len()) {
+                    s.h = render::min_size(ui.ctx(), &s, &opts, &self.look()).y.max(20.0);
+                }
+            }
             self.edit_checkpoint((s.id, f));
+            if f == 34 {
+                // each chip added, moved or removed is an undo step of its own
+                self.prop_session = None;
+            }
+            if let (Some((old, new)), Some(dm)) = (recolor.filter(|(o, n)| o != n), self.diag_mut()) {
+                // the items in a changed or removed chip's colour follow it
+                for t in dm.shapes.iter_mut().filter(|t| t.kind == ShapeKind::RoadmapItem && crate::model::road_fill_rgb(t.fill) == old) {
+                    t.fill = Some([new[0], new[1], new[2], 255]);
+                }
+            }
             let fit = (ui.ctx().clone(), self.project.as_ref().map(|p| p.options.clone()).unwrap_or_default(), self.look());
             if let Some(dm) = self.diag_mut() {
                 if turned {
