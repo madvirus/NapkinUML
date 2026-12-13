@@ -6,6 +6,14 @@ use super::*;
 /// window checks for updates.
 pub(super) const CHILD_WINDOW_ENV: &str = "NAPKINUML_CHILD_WINDOW";
 
+/// The lock a window needs before it opens or saves a project file (see filelock.rs).
+enum Lock {
+    /// This window already holds the lock for that file.
+    Same,
+    /// A new lock, or none when no lock could be made (the file opens anyway).
+    New(Option<crate::filelock::FileLock>),
+}
+
 impl UmlApp {
     pub(super) fn open_diagram(&mut self, id: u64) {
         if !self.tabs.contains(&id) {
@@ -33,6 +41,7 @@ impl UmlApp {
         self.leave_session();
         self.project = Some(Project::new("Untitled"));
         self.path = None;
+        self.file_lock = None;
         self.dirty = false;
         self.tabs.clear();
         self.active = None;
@@ -129,6 +138,7 @@ impl UmlApp {
     }
 
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
+        let Some(lock) = self.lock_for(&path, "Could not save: the file is open in another window.") else { return false };
         let session_next = self.session_next_id();
         let Some(p) = self.project.as_mut() else { return false };
         // Hosting: never save an id counter behind ids already handed out to guests.
@@ -145,6 +155,7 @@ impl UmlApp {
                 Ok(()) => {
                     self.settings.add_recent(&path.to_string_lossy());
                     self.settings.save();
+                    self.keep_lock(lock);
                     self.status = format!("Saved {}", path.display());
                     self.path = Some(path);
                     self.dirty = false;
@@ -159,6 +170,30 @@ impl UmlApp {
                 self.status = format!("Could not save: {e}");
                 false
             }
+        }
+    }
+
+    /// The lock this window needs to open or save `path`. When another window has that file
+    /// open, shows `refusal` (and the file) and returns None: the caller then stops.
+    fn lock_for(&mut self, path: &std::path::Path, refusal: &str) -> Option<Lock> {
+        if self.file_lock.as_ref().is_some_and(|l| l.is_for(path)) {
+            return Some(Lock::Same);
+        }
+        match crate::filelock::acquire(path) {
+            Ok(lock) => Some(Lock::New(lock)),
+            Err(crate::filelock::LockError::Held) => {
+                let msg = format!("{}\n{}", self.t(refusal), path.display());
+                self.status = msg.replace('\n', " ");
+                self.notice = Some(msg);
+                None
+            }
+        }
+    }
+
+    /// Hold `lock` from now on, once its file is this window's project (the old lock goes).
+    fn keep_lock(&mut self, lock: Lock) {
+        if let Lock::New(lock) = lock {
+            self.file_lock = lock;
         }
     }
 
@@ -190,6 +225,7 @@ impl UmlApp {
     }
 
     pub(super) fn open_path(&mut self, path: PathBuf) {
+        let Some(lock) = self.lock_for(&path, "This project is already open in another window.") else { return };
         let loaded = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Project>(&t).map_err(|e| e.to_string()));
         match loaded {
             Ok(mut p) => {
@@ -210,6 +246,7 @@ impl UmlApp {
                 self.settings.add_recent(&path.to_string_lossy());
                 self.settings.save();
                 self.fonts.request_refresh();
+                self.keep_lock(lock);
                 self.status = format!("Opened {}", path.display());
                 self.path = Some(path);
                 self.dirty = false;
@@ -226,6 +263,7 @@ impl UmlApp {
         self.leave_session();
         self.project = None;
         self.path = None;
+        self.file_lock = None;
         self.dirty = false;
         self.tabs.clear();
         self.active = None;
@@ -253,10 +291,19 @@ impl UmlApp {
             Pending::Exit => {
                 self.allow_close = true;
             }
-            Pending::Restart(target) => match crate::update::relaunch(&target, self.path.as_deref()) {
-                Ok(()) => self.allow_close = true,
-                Err(e) => self.status = format!("{}: {e}", self.t("Could not restart")),
-            },
+            Pending::Restart(target) => {
+                // the updated program opens this project: it needs the lock this window holds
+                self.file_lock = None;
+                match crate::update::relaunch(&target, self.path.as_deref()) {
+                    Ok(()) => self.allow_close = true,
+                    Err(e) => {
+                        self.status = format!("{}: {e}", self.t("Could not restart"));
+                        if let Some(p) = self.path.clone() {
+                            self.file_lock = crate::filelock::acquire(&p).ok().flatten();
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -265,6 +312,7 @@ impl UmlApp {
         self.leave_session();
         self.project = Some(Project::sample());
         self.path = None;
+        self.file_lock = None;
         self.tabs.clear();
         self.active = None;
         self.views.clear();
@@ -282,6 +330,12 @@ impl UmlApp {
     /// Pick a project file and open it in a new window (this window keeps its project).
     pub(super) fn open_in_new_window(&mut self) {
         let Some(p) = rfd::FileDialog::new().add_filter("UML Project", &[FILE_EXT, "json"]).pick_file() else { return };
+        // the new window could not open it: say so here instead of opening an empty window
+        if self.file_lock.as_ref().is_some_and(|l| l.is_for(&p)) || crate::filelock::held_elsewhere(&p) {
+            self.notice = Some(format!("{}
+{}", self.t("This project is already open in another window."), p.display()));
+            return;
+        }
         match std::env::current_exe() {
             Ok(exe) => match std::process::Command::new(exe).arg(&p).env(CHILD_WINDOW_ENV, "1").spawn() {
                 Ok(_) => {

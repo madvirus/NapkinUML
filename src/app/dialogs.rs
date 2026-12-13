@@ -697,6 +697,18 @@ impl UmlApp {
                 None => {}
             }
         }
+        if let Some(msg) = self.notice.clone() {
+            let mut close = false;
+            egui::Window::new("NapkinUML").id(egui::Id::new("notice")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                modal_dialog(ui);
+                ui.label(msg);
+                ui.add_space(8.0);
+                close = ui.button(tr(lang, "OK")).clicked();
+            });
+            if close || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape) || i.consume_key(egui::Modifiers::NONE, Key::Enter)) {
+                self.notice = None;
+            }
+        }
         if let Some(id) = self.confirm_delete {
             let name = self.project.as_ref().and_then(|p| p.diagram(id)).map(|d| d.name.clone()).unwrap_or_default();
             let mut choice: Option<bool> = None;

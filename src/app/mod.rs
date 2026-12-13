@@ -119,6 +119,11 @@ pub struct UmlApp {
     settings: Settings,
     project: Option<Project>,
     path: Option<PathBuf>,
+    /// The lock on `path` that keeps it from opening in another window too (filelock.rs).
+    file_lock: Option<crate::filelock::FileLock>,
+    /// A message shown in a dialog until the person closes it (for example: the project is
+    /// already open in another window).
+    notice: Option<String>,
     dirty: bool,
     tabs: Vec<u64>,
     active: Option<u64>,
@@ -245,6 +250,8 @@ impl UmlApp {
             settings,
             project: None,
             path: None,
+            file_lock: None,
+            notice: None,
             dirty: false,
             tabs: vec![],
             active: None,

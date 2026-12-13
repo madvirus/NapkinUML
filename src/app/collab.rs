@@ -257,6 +257,7 @@ impl UmlApp {
         c.code = code;
         self.project = Some(snapshot);
         self.path = None;
+        self.file_lock = None;
         self.dirty = false;
         self.tabs.clear();
         self.active = None;
@@ -283,6 +284,7 @@ impl UmlApp {
         self.redo.clear();
         if !c.hosting() {
             self.path = None;
+            self.file_lock = None;
             self.dirty = true;
         }
         if let Some(p) = self.project.as_mut() {

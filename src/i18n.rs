@@ -646,6 +646,9 @@ fn korean(s: &str) -> Option<&'static str> {
         "The update could not be installed." => "업데이트를 설치하지 못했습니다.",
         "Open Download Page" => "다운로드 페이지 열기",
         "Could not restart" => "재시작하지 못했습니다",
+        // one project file, one window (filelock.rs)
+        "This project is already open in another window." => "이 프로젝트는 이미 다른 창에서 열려 있습니다.",
+        "Could not save: the file is open in another window." => "저장하지 못했습니다: 다른 창에서 열려 있는 파일입니다.",
         _ => return None,
     })
 }

@@ -93,8 +93,13 @@ fn settings_base() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(PathBuf::from))
 }
 
+/// The program's own folder in the person's settings (`%APPDATA%\NapkinUML`, `~/NapkinUML`).
+pub fn app_dir() -> Option<PathBuf> {
+    Some(settings_base()?.join("NapkinUML"))
+}
+
 fn settings_path() -> Option<PathBuf> {
-    Some(settings_base()?.join("NapkinUML").join("settings.json"))
+    Some(app_dir()?.join("settings.json"))
 }
 
 /// Where the program kept its settings before it was renamed (Simple UML).

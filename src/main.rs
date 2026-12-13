@@ -19,6 +19,7 @@ mod app;
 mod assoc;
 mod conn_create;
 mod emf;
+mod filelock;
 mod mindlayout;
 mod fonts;
 mod i18n;
