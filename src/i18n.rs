@@ -239,6 +239,7 @@ fn korean(s: &str) -> Option<&'static str> {
         "Entity Relationship Diagram" => "엔티티 관계 다이어그램",
         "Font" => "폰트",
         "Text size" => "글자 크기",
+        "(mixed)" => "(서로 다름)",
         "Diagram font" => "다이어그램 폰트",
         "(Default)" => "(디폴트)",
         "Arrow at target end" => "타깃 쪽 화살표",

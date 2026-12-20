@@ -213,6 +213,39 @@ impl UmlApp {
                     }
                     self.fonts.request_refresh();
                 }
+                // text size for every selected shape: Default when all use it, else the size of
+                // the first that has its own (a change applies to all of them)
+                ui.add_space(6.0);
+                ui.label(tr(lang, "Text size"));
+                let sizes: Vec<Option<f32>> = d.shapes.iter().filter(|s| self.sel_shapes.contains(&s.id)).map(|s| s.font_size).collect();
+                let mut def = !sizes.is_empty() && sizes.iter().all(|z| z.is_none());
+                let mixed = sizes.windows(2).any(|w| w[0] != w[1]);
+                let mut sz = sizes.iter().flatten().next().copied().unwrap_or(self.settings.text_size);
+                let mut set: Option<Option<f32>> = None;
+                ui.add_enabled_ui(!sizes.is_empty(), |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.checkbox(&mut def, tr(lang, "Default")).changed() {
+                            set = Some(if def { None } else { Some(sz) });
+                        }
+                        if !def {
+                            if ui.add(egui::DragValue::new(&mut sz).range(6.0..=48.0).speed(0.2)).changed() {
+                                set = Some(Some(sz));
+                            }
+                            if mixed {
+                                ui.weak(tr(lang, "(mixed)"));
+                            }
+                        }
+                    });
+                });
+                if let Some(v) = set {
+                    self.edit_checkpoint((0, 98));
+                    let ids = self.sel_shapes.clone();
+                    if let Some(dm) = self.diag_mut() {
+                        for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
+                            s.font_size = v;
+                        }
+                    }
+                }
                 return;
             }
             // the diagram itself
