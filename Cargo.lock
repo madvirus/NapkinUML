@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "napkin-uml"
-version = "0.6.2-SNAPSHOT"
+version = "0.6.2"
 dependencies = [
  "arboard",
  "eframe",
