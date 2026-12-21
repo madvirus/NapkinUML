@@ -96,27 +96,41 @@ fn width_row(ui: &mut egui::Ui, lang: Language, w: f32, color: Color32, chosen: 
 /// The line width picker: a drop-down of the seven widths, each drawn as a line. Returns the
 /// new width when one is picked (None for the usual width).
 fn line_width_choice(ui: &mut egui::Ui, lang: Language, current: Option<f32>, color: Option<[u8; 4]>) -> Option<Option<f32>> {
+    line_width_pick(ui, lang, current, color, false)
+}
+
+/// The line width picker; `mixed`: several lines of different widths are selected, so the box
+/// shows "(mixed)", none is highlighted, no preview is drawn and any pick applies.
+fn line_width_pick(ui: &mut egui::Ui, lang: Language, current: Option<f32>, color: Option<[u8; 4]>, mixed: bool) -> Option<Option<f32>> {
     use crate::model::{LINE_WIDTH, LINE_WIDTHS};
     let cur = current.unwrap_or(LINE_WIDTH);
     let ink = color.map(|k| Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3])).unwrap_or_else(|| ui.visuals().text_color());
     let mut pick = None;
     // the closed box shows the current width the same way (a width from elsewhere shows as is)
-    let shown = if cur == LINE_WIDTH { format!("{cur} ({})", tr(lang, "Default")) } else { format!("{cur}") };
+    let shown = if mixed {
+        tr(lang, "(mixed)").to_string()
+    } else if cur == LINE_WIDTH {
+        format!("{cur} ({})", tr(lang, "Default"))
+    } else {
+        format!("{cur}")
+    };
     let id = ui.make_persistent_id("conn_line_width");
     let inner = egui::ComboBox::from_id_salt(id).width(120.0).selected_text(shown);
     inner.show_ui(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for w in LINE_WIDTHS {
-            if width_row(ui, lang, w, ink, (w - cur).abs() < 0.01, 140.0).clicked() {
+            if width_row(ui, lang, w, ink, !mixed && (w - cur).abs() < 0.01, 140.0).clicked() {
                 pick = Some(if w == LINE_WIDTH { None } else { Some(w) });
             }
         }
     });
     // a preview of the current width beside the box
     let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, 18.0), Sense::hover());
-    let y = rect.center().y;
-    ui.painter().line_segment([Pos2::new(rect.left() + 4.0, y), Pos2::new(rect.right() - 4.0, y)], Stroke::new(cur, ink));
-    pick.filter(|p| *p != current)
+    if !mixed {
+        let y = rect.center().y;
+        ui.painter().line_segment([Pos2::new(rect.left() + 4.0, y), Pos2::new(rect.right() - 4.0, y)], Stroke::new(cur, ink));
+    }
+    pick.filter(|p| mixed || *p != current)
 }
 
 /// Lines that can carry navigability arrows.
@@ -186,6 +200,26 @@ impl UmlApp {
                         if let Some(dm) = self.diag_mut() {
                             for k in dm.connectors.iter_mut().filter(|k| ids.contains(&k.id)) {
                                 k.line_color = Some(c);
+                            }
+                        }
+                    }
+                    // one width for every selected line (shown when they share one)
+                    ui.add_space(6.0);
+                    ui.label(tr(lang, "Line width"));
+                    let picked: Vec<(Option<f32>, Option<[u8; 4]>)> = d.connectors.iter().filter(|k| self.sel_conns.contains(&k.id)).map(|k| (k.line_width, k.line_color)).collect();
+                    let first = picked.first().copied().unwrap_or((None, None));
+                    let mixed = picked.iter().any(|p| p.0 != first.0);
+                    let color = if picked.iter().all(|p| p.1 == first.1) { first.1 } else { None };
+                    let mut chosen = None;
+                    ui.horizontal(|ui| {
+                        chosen = line_width_pick(ui, lang, first.0, color, mixed);
+                    });
+                    if let Some(w) = chosen {
+                        self.checkpoint();
+                        let ids = self.sel_conns.clone();
+                        if let Some(dm) = self.diag_mut() {
+                            for k in dm.connectors.iter_mut().filter(|k| ids.contains(&k.id)) {
+                                k.line_width = w;
                             }
                         }
                     }
