@@ -606,6 +606,42 @@ impl UmlApp {
             }
             ui.separator();
         }
+        // roadmap items (every selected shape one): set their status, as in the Properties pane
+        let road: Option<(Vec<(String, [u8; 3])>, Option<usize>)> = self.diag().and_then(|d| {
+            let items: Vec<&Shape> = self.sel_shapes.iter().filter_map(|id| d.shape(*id)).collect();
+            if items.is_empty() || items.iter().any(|s| s.kind != ShapeKind::RoadmapItem) {
+                return None;
+            }
+            let entries = super::properties::road_status_entries(d, self.settings.language);
+            let colors: Vec<[u8; 3]> = entries.iter().map(|(_, c)| *c).collect();
+            let first = crate::model::road_status(items[0].fill, &colors);
+            let cur = first.filter(|_| items.iter().all(|s| crate::model::road_status(s.fill, &colors) == first));
+            Some((entries, cur))
+        });
+        if let Some((entries, cur)) = road {
+            let mut pick = None;
+            ui.menu_button(self.t("Status"), |ui| {
+                for (i, (n, c)) in entries.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        super::properties::status_swatch(ui, *c);
+                        if ui.selectable_label(cur == Some(i), n).clicked() {
+                            pick = Some(*c);
+                            ui.close_menu();
+                        }
+                    });
+                }
+            });
+            if let Some(c) = pick {
+                self.checkpoint();
+                let ids = self.sel_shapes.clone();
+                if let Some(dm) = self.diag_mut() {
+                    for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
+                        s.fill = Some([c[0], c[1], c[2], 255]);
+                    }
+                }
+            }
+            ui.separator();
+        }
         let one = if self.sel_shapes.len() == 1 { self.diag().and_then(|d| d.shape(self.sel_shapes[0])).cloned() } else { None };
         if let Some(s) = &one {
             if self.menu_item(ui, "Rename", Some(&sc(Modifiers::NONE, Key::F2)), true) {

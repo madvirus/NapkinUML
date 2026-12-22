@@ -77,6 +77,21 @@ fn swatches(ui: &mut egui::Ui, lang: Language, colors: &[(&str, [u8; 3])], curre
     pick
 }
 
+/// A roadmap item's statuses (label, colour): the diagram legend's chips (an unlabelled chip
+/// is "#n"), or the five standard statuses when the diagram has no legend.
+pub(super) fn road_status_entries(d: &Diagram, lang: Language) -> Vec<(String, [u8; 3])> {
+    match crate::model::road_legend(d) {
+        Some(l) => crate::model::legend_entries(l).into_iter().enumerate().map(|(i, (n, c))| (if n.trim().is_empty() { format!("#{}", i + 1) } else { n }, c)).collect(),
+        None => crate::model::ROAD_STATUSES.iter().map(|(n, c)| (tr(lang, n).to_string(), crate::model::road_status_rgb(*c))).collect(),
+    }
+}
+
+/// A small colour square (a status chip) at the start of a row.
+pub(super) fn status_swatch(ui: &mut egui::Ui, c: [u8; 3]) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+    ui.painter().rect(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]), egui::Stroke::new(1.0_f32, Color32::from_gray(120)), egui::StrokeKind::Middle);
+}
+
 /// One of the seven line widths as a row: a short line drawn at that width, and its number.
 fn width_row(ui: &mut egui::Ui, lang: Language, w: f32, color: Color32, chosen: bool, width: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 22.0), Sense::click());
@@ -680,11 +695,7 @@ impl UmlApp {
             }
             if s.kind == ShapeKind::RoadmapItem {
                 // the item's status, which is its fill: one of the diagram legend's chips
-                use crate::model::ROAD_STATUSES;
-                let entries: Vec<(String, [u8; 3])> = match crate::model::road_legend(d) {
-                    Some(l) => crate::model::legend_entries(l).into_iter().enumerate().map(|(i, (n, c))| (if n.trim().is_empty() { format!("#{}", i + 1) } else { n }, c)).collect(),
-                    None => ROAD_STATUSES.iter().map(|(n, c)| (tr(lang, n).to_string(), crate::model::road_status_rgb(*c))).collect(),
-                };
+                let entries = road_status_entries(d, lang);
                 let colors: Vec<[u8; 3]> = entries.iter().map(|(_, c)| *c).collect();
                 let cur = crate::model::road_status(s.fill, &colors);
                 let swatch = |ui: &mut egui::Ui, c: [u8; 3]| {
