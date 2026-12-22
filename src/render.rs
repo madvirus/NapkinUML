@@ -1720,17 +1720,37 @@ pub fn draw_selection(painter: &Painter, cam: &Cam, shape: &Shape, look: &Look) 
     let st = Stroke::new(1.0_f32, look.accent());
     dashed(painter, &[r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()], st, 0.7);
     if !shape.kind.fixed_size() {
-        for c in handle_points(cam, shape) {
+        for (_, c) in handle_points(cam, shape) {
             let hr = Rect::from_center_size(c, Vec2::splat(7.0));
             painter.rect(hr, 0.0, Color32::WHITE, Stroke::new(1.0_f32, look.accent()), StrokeKind::Middle);
         }
     }
 }
 
-/// Screen positions of the four resize handles (top-left, top-right, bottom-right, bottom-left).
-pub fn handle_points(cam: &Cam, shape: &Shape) -> [Pos2; 4] {
+/// A side handle shows only when its side is at least this long on screen (so the handles of a
+/// small shape don't crowd each other).
+const SIDE_HANDLE_MIN: f32 = 20.0;
+
+/// The resize handles and their screen positions: 0..=3 the corners (top-left, top-right,
+/// bottom-right, bottom-left; width and height together), 4..=7 the middles of the sides (top
+/// and bottom change only the height, right and left only the width).
+pub fn handle_points(cam: &Cam, shape: &Shape) -> Vec<(usize, Pos2)> {
     let r = cam.rect(shape).expand(3.0);
-    [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
+    let mut v = vec![(0, r.left_top()), (1, r.right_top()), (2, r.right_bottom()), (3, r.left_bottom())];
+    if r.width() >= SIDE_HANDLE_MIN {
+        v.push((4, Pos2::new(r.center().x, r.top())));
+        v.push((6, Pos2::new(r.center().x, r.bottom())));
+    }
+    if r.height() >= SIDE_HANDLE_MIN {
+        v.push((5, Pos2::new(r.right(), r.center().y)));
+        v.push((7, Pos2::new(r.left(), r.center().y)));
+    }
+    v
+}
+
+/// The resize handle under a screen point (the nearest within 7 points), if any.
+pub fn handle_at(cam: &Cam, shape: &Shape, p: Pos2) -> Option<usize> {
+    handle_points(cam, shape).into_iter().map(|(i, h)| (i, (p - h).length())).filter(|(_, d)| *d < 7.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
 }
 
 fn is_round(kind: ShapeKind) -> bool {

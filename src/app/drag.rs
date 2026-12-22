@@ -153,12 +153,10 @@ impl UmlApp {
         if s.kind.fixed_size() {
             return false;
         }
-        for (i, h) in render::handle_points(cam, s).iter().enumerate() {
-            if (origin - *h).length() < 7.0 {
-                self.checkpoint();
-                self.drag = Drag::Resize { id: s.id, corner: i, orig: (s.x, s.y, s.w, s.h), start: dp };
-                return true;
-            }
+        if let Some(i) = render::handle_at(cam, s, origin) {
+            self.checkpoint();
+            self.drag = Drag::Resize { id: s.id, corner: i, orig: (s.x, s.y, s.w, s.h), start: dp };
+            return true;
         }
         false
     }
@@ -593,8 +591,9 @@ fn move_items(d: &Diagram, sel: &[u64]) -> (MoveItems, MoveLines) {
     (items, lines)
 }
 
-/// The shape's new box while a corner handle is dragged by (dx, dy): the dragged corner snaps,
-/// and the box keeps at least 8 wide and 4 high.
+/// The shape's new box while a resize handle is dragged by (dx, dy): a corner (0..=3) moves
+/// both its sides, a side's middle (4 top, 5 right, 6 bottom, 7 left) only that side. What moves
+/// snaps, and the box keeps at least 8 wide and 4 high.
 fn resize_rect(corner: usize, orig: (f32, f32, f32, f32), (dx, dy): (f32, f32), snapv: impl Fn(f32) -> f32) -> (f32, f32, f32, f32) {
     let (ox, oy, ow, oh) = orig;
     let (mut x0, mut y0, mut x1, mut y1) = (ox, oy, ox + ow, oy + oh);
@@ -611,24 +610,50 @@ fn resize_rect(corner: usize, orig: (f32, f32, f32, f32), (dx, dy): (f32, f32), 
             x1 = snapv(ox + ow + dx);
             y1 = snapv(oy + oh + dy);
         }
+        4 => y0 = snapv(oy + dy),
+        5 => x1 = snapv(ox + ow + dx),
+        6 => y1 = snapv(oy + oh + dy),
+        7 => x0 = snapv(ox + dx),
         _ => {
             x0 = snapv(ox + dx);
             y1 = snapv(oy + oh + dy);
         }
     }
     if x1 - x0 < 8.0 {
-        if corner == 0 || corner == 3 {
+        if corner == 0 || corner == 3 || corner == 7 {
             x0 = x1 - 8.0;
         } else {
             x1 = x0 + 8.0;
         }
     }
     if y1 - y0 < 4.0 {
-        if corner <= 1 {
+        if corner <= 1 || corner == 4 {
             y0 = y1 - 4.0;
         } else {
             y1 = y0 + 4.0;
         }
     }
     (x0, y0, x1 - x0, y1 - y0)
+}
+
+#[cfg(test)]
+mod resize_tests {
+    use super::resize_rect;
+
+    #[test]
+    fn side_handles_change_one_dimension() {
+        let o = (10.0, 20.0, 100.0, 50.0);
+        let id = |v: f32| v;
+        // right and left: width only
+        assert_eq!(resize_rect(5, o, (30.0, 40.0), id), (10.0, 20.0, 130.0, 50.0));
+        assert_eq!(resize_rect(7, o, (-20.0, 40.0), id), (-10.0, 20.0, 120.0, 50.0));
+        // top and bottom: height only
+        assert_eq!(resize_rect(4, o, (30.0, -10.0), id), (10.0, 10.0, 100.0, 60.0));
+        assert_eq!(resize_rect(6, o, (30.0, 15.0), id), (10.0, 20.0, 100.0, 65.0));
+        // a corner still changes both
+        assert_eq!(resize_rect(2, o, (5.0, 5.0), id), (10.0, 20.0, 105.0, 55.0));
+        // too small keeps the opposite side where it was
+        assert_eq!(resize_rect(7, o, (200.0, 0.0), id), (102.0, 20.0, 8.0, 50.0));
+        assert_eq!(resize_rect(4, o, (0.0, 100.0), id), (10.0, 66.0, 100.0, 4.0));
+    }
 }

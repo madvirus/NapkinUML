@@ -394,7 +394,12 @@ impl UmlApp {
         if !(resp.hovered() || resp.dragged()) {
             return;
         }
-        let corner_icon = |i: usize| if i % 2 == 0 { C::ResizeNwSe } else { C::ResizeNeSw };
+        let corner_icon = |i: usize| match i {
+            4 | 6 => C::ResizeVertical,
+            5 | 7 => C::ResizeHorizontal,
+            0 | 2 => C::ResizeNwSe,
+            _ => C::ResizeNeSw,
+        };
         let dragging = match &self.drag {
             Drag::Resize { corner, .. } => Some(corner_icon(*corner)),
             Drag::MoveLabel { .. } | Drag::MovePoint { .. } | Drag::MoveEnd { .. } => Some(C::Grabbing),
@@ -429,7 +434,7 @@ impl UmlApp {
             if self.sel_shapes.len() == 1 {
                 if let Some(s) = d.shape(self.sel_shapes[0]) {
                     if !s.kind.fixed_size() {
-                        if let Some(i) = render::handle_points(cam, s).iter().position(|h| (p - *h).length() < 7.0) {
+                        if let Some(i) = render::handle_at(cam, s, p) {
                             return Some(corner_icon(i));
                         }
                     }
