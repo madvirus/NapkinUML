@@ -79,6 +79,7 @@ impl UmlApp {
             documentation: String::new(),
             font: None,
             font_size: None,
+            bold: false,
             orient: 0,
             hide_icon: false,
             hide_attributes: false,

@@ -72,6 +72,12 @@ pub fn shape_look(shape: &Shape, look: &Look) -> Look {
             l.family = Some(r);
         }
     }
+    // bold: the family's bold face, when it has one loaded
+    if shape.bold {
+        if let Some(r) = family_ref(&crate::fonts::bold_family(l.family)) {
+            l.family = Some(r);
+        }
+    }
     l
 }
 
@@ -2609,6 +2615,7 @@ pub fn draw_icon(painter: &Painter, rect: Rect, tool: Tool, look: &Look, opts: &
                 documentation: String::new(),
                 font: None,
                 font_size: None,
+                bold: false,
                 orient: 0,
                 hide_icon: false,
                 hide_attributes: false,

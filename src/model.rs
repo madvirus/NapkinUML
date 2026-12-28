@@ -624,6 +624,9 @@ pub struct Shape {
     /// Text size for this shape (None = the application's text size).
     #[serde(default)]
     pub font_size: Option<f32>,
+    /// Draw this shape's text in bold (files from before it read as not bold).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
     /// Which way a required interface (socket) opens: 0 right, 1 down, 2 left, 3 up.
     #[serde(default)]
     pub orient: u8,
@@ -1212,6 +1215,7 @@ impl Shape {
             documentation: String::new(),
             font: None,
             font_size: None,
+            bold: false,
             orient: 0,
             hide_icon: false,
             hide_attributes: false,

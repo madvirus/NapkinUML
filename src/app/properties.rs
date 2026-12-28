@@ -286,6 +286,31 @@ impl UmlApp {
                         }
                     });
                 });
+                // bold for every selected shape (shown ticked when all of them are bold)
+                let bolds: Vec<bool> = d.shapes.iter().filter(|s| self.sel_shapes.contains(&s.id)).map(|s| s.bold).collect();
+                let mut all_bold = !bolds.is_empty() && bolds.iter().all(|b| *b);
+                let some_bold = bolds.iter().any(|b| *b);
+                let mut bold_set = None;
+                ui.add_space(6.0);
+                ui.add_enabled_ui(!bolds.is_empty(), |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.checkbox(&mut all_bold, tr(lang, "Bold")).changed() {
+                            bold_set = Some(all_bold);
+                        }
+                        if some_bold && !all_bold {
+                            ui.weak(tr(lang, "(mixed)"));
+                        }
+                    });
+                });
+                if let Some(b) = bold_set {
+                    self.checkpoint();
+                    let ids = self.sel_shapes.clone();
+                    if let Some(dm) = self.diag_mut() {
+                        for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
+                            s.bold = b;
+                        }
+                    }
+                }
                 if let Some(v) = set {
                     self.edit_checkpoint((0, 98));
                     let ids = self.sel_shapes.clone();
@@ -531,6 +556,13 @@ impl UmlApp {
                     }
                 }
             });
+            ui.end_row();
+            ui.label(tr(lang, "Bold"));
+            let mut bold = s.bold;
+            if ui.checkbox(&mut bold, "").changed() {
+                s.bold = bold;
+                field_changed = Some(33);
+            }
             ui.end_row();
             if s.kind == ShapeKind::Component {
                 ui.label(tr(lang, "Component icon"));

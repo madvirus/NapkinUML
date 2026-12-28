@@ -48,11 +48,11 @@ impl FontState {
         if self.ready && wanted.len() == self.loaded.len() {
             return;
         }
-        let (defs, loaded) = crate::fonts::build(&wanted);
+        let (defs, loaded, bold) = crate::fonts::build(&wanted);
         self.defs = defs.clone();
         ctx.set_fonts(defs);
         self.ready = true;
-        self.pending = loaded.clone();
+        self.pending = loaded.iter().cloned().chain(bold).collect();
         self.loaded = loaded;
         ctx.request_repaint();
     }

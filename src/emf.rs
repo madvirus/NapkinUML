@@ -199,7 +199,12 @@ impl Emf {
     }
 
     fn set_font(&mut self, face: &str, height: i32, escapement: i32) {
-        let key = (face.to_string(), height, escapement);
+        // "Arial:bold" (a bold family): the face Arial at weight 700
+        let (face, weight) = match face.strip_suffix(":bold") {
+            Some(f) => (f, 700),
+            None => (face, 400),
+        };
+        let key = (format!("{face}:{weight}"), height, escapement);
         if self.font.as_ref() == Some(&key) {
             return;
         }
@@ -214,7 +219,7 @@ impl Emf {
         lei(&mut d, 0);
         lei(&mut d, escapement);
         lei(&mut d, escapement);
-        lei(&mut d, 400); // FW_NORMAL
+        lei(&mut d, weight); // FW_NORMAL or FW_BOLD
         d.extend_from_slice(&[0, 0, 0, 1]); // not italic, underlined or struck out; DEFAULT_CHARSET
         d.extend_from_slice(&[0, 0, 5, 0]); // default precision, CLEARTYPE_QUALITY, default pitch
         let mut name: Vec<u16> = face.encode_utf16().take(31).collect();
@@ -411,6 +416,8 @@ impl Emf {
                 let emoji = run.iter().any(|g| matches!(g.chr as u32, 0x2600..=0x27BF | 0x1F000..=0x1FAFF));
                 let face = match &fmt.font_id.family {
                     _ if emoji => "Segoe UI Emoji".to_string(),
+                    // the built-in font's bold face: the usual faces, bold
+                    egui::FontFamily::Name(n) if n.as_ref() == "default:bold" => format!("{}:bold", if cjk { &self.cjk_face } else { &self.proportional_face }),
                     egui::FontFamily::Name(n) => n.to_string(),
                     egui::FontFamily::Monospace => self.monospace_face.clone(),
                     egui::FontFamily::Proportional if cjk => self.cjk_face.clone(),
