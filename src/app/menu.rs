@@ -33,6 +33,7 @@ pub(super) enum Act {
     Copy,
     Paste,
     Duplicate,
+    ToggleBold,
     Delete,
     SelectAll,
     SelectSameType,
@@ -120,6 +121,9 @@ pub(super) const SC_REDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::CO
 pub(super) const SC_SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::A);
 
 pub(super) const SC_DUPLICATE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::E);
+
+/// Ctrl+B on Windows and Linux, Cmd+B on macOS: bold on or off for the selected shapes and lines
+pub(super) const SC_BOLD: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::B);
 
 pub(super) const SC_NEW_DIAGRAM: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::D);
 
@@ -222,6 +226,7 @@ impl UmlApp {
             a("Paste", Some(&sc(Modifiers::COMMAND, Key::V)), self.clipboard.is_some() && has_diagram, Act::Paste),
             a("Duplicate", Some(&SC_DUPLICATE), has_shapes, Act::Duplicate),
             a("Delete", Some(&sc(Modifiers::NONE, Key::Delete)), has_sel, Act::Delete),
+            a("Bold", Some(&SC_BOLD), has_sel, Act::ToggleBold),
             MItem::Sep,
             a("Select All", Some(&SC_SELECT_ALL), has_diagram, Act::SelectAll),
             a("Select All of Same Type", None, has_sel, Act::SelectSameType),
@@ -309,6 +314,7 @@ impl UmlApp {
             Act::CopyOffice => self.copy_for_office(None),
             Act::Paste => self.paste(),
             Act::Duplicate => self.duplicate(),
+            Act::ToggleBold => self.toggle_bold(),
             Act::Delete => self.delete_selection(),
             Act::SelectAll => self.select_all(),
             Act::SelectSameType => self.select_same_type(),
@@ -836,6 +842,9 @@ impl UmlApp {
         }
         if ctx.input_mut(|i| i.consume_shortcut(&SC_DUPLICATE)) {
             self.duplicate();
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&SC_BOLD)) {
+            self.toggle_bold();
         }
         if ctx.input_mut(|i| i.consume_shortcut(&SC_ZOOM_IN) || i.consume_shortcut(&sc(Modifiers::COMMAND, Key::Plus))) {
             self.zoom_in_step(None);

@@ -593,6 +593,28 @@ impl UmlApp {
         self.clipboard = saved;
     }
 
+    /// Ctrl/Cmd+B: makes every selected shape and line bold, or plain again when all of them already are
+    pub(super) fn toggle_bold(&mut self) {
+        let Some(d) = self.diag() else { return };
+        let shapes: Vec<bool> = d.shapes.iter().filter(|s| self.sel_shapes.contains(&s.id)).map(|s| s.bold).collect();
+        let lines: Vec<bool> = d.connectors.iter().filter(|c| self.sel_conns.contains(&c.id)).map(|c| c.bold).collect();
+        if shapes.is_empty() && lines.is_empty() {
+            return;
+        }
+        let bold = !(shapes.iter().all(|b| *b) && lines.iter().all(|b| *b));
+        self.checkpoint();
+        let ids = self.sel_shapes.clone();
+        let conns = self.sel_conns.clone();
+        if let Some(dm) = self.diag_mut() {
+            for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
+                s.bold = bold;
+            }
+            for c in dm.connectors.iter_mut().filter(|c| conns.contains(&c.id)) {
+                c.bold = bold;
+            }
+        }
+    }
+
     pub(super) fn select_all(&mut self) {
         if let Some(d) = self.diag() {
             let shapes = d.shapes.iter().map(|s| s.id).collect();

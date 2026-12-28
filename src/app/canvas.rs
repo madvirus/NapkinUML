@@ -680,6 +680,9 @@ impl UmlApp {
             self.delete_selection();
         }
         let any_sel = has_sel || !self.sel_conns.is_empty();
+        if any_sel && self.menu_item(ui, "Bold", Some(&SC_BOLD), true) {
+            self.toggle_bold();
+        }
         if self.menu_item(ui, if any_sel { "Copy Selection as Image" } else { "Copy Diagram as Image" }, Some(&SC_COPY_IMAGE), self.active.is_some()) {
             self.copy_as_image();
         }
