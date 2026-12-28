@@ -61,6 +61,20 @@ pub fn family_ref(name: &str) -> Option<&'static str> {
     FONT_NAMES.lock().unwrap().iter().copied().find(|n| *n == name)
 }
 
+/// The look of a line's labels: its own font, bold when set.
+pub fn conn_look(c: &Connector, look: &Look) -> Look {
+    let mut l = *look;
+    if let Some(r) = c.font.as_deref().and_then(family_ref) {
+        l.family = Some(r);
+    }
+    if c.bold {
+        if let Some(r) = family_ref(&crate::fonts::bold_family(l.family)) {
+            l.family = Some(r);
+        }
+    }
+    l
+}
+
 /// The look used for one shape: its own font and size, when set.
 pub fn shape_look(shape: &Shape, look: &Look) -> Look {
     let mut l = *look;
@@ -2238,9 +2252,10 @@ pub fn draw_connector(
     if look.icon {
         return [None; 3];
     }
-    // labels
-    let f = font_id(look, look.text_size * 0.95 * z);
-    let tc = look.text();
+    // labels, in the line's own font, colour and weight when set
+    let lk = conn_look(c, look);
+    let f = font_id(&lk, lk.text_size * 0.95 * z);
+    let tc = c.text_color.map(|k| Color32::from_rgba_unmultiplied(k[0], k[1], k[2], k[3])).unwrap_or_else(|| look.text());
     let (mid, dir) = if n == 2 {
         (path[0] + (path[1] - path[0]) * 0.5, path[1] - path[0])
     } else {

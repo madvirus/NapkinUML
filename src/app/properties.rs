@@ -255,9 +255,13 @@ impl UmlApp {
                 if let Some(font) = pick {
                     self.checkpoint();
                     let ids = self.sel_shapes.clone();
+                    let lines = self.sel_conns.clone();
                     if let Some(dm) = self.diag_mut() {
                         for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                             s.font = font.clone();
+                        }
+                        for k in dm.connectors.iter_mut().filter(|k| lines.contains(&k.id)) {
+                            k.font = font.clone();
                         }
                     }
                     self.fonts.request_refresh();
@@ -287,7 +291,7 @@ impl UmlApp {
                     });
                 });
                 // bold for every selected shape (shown ticked when all of them are bold)
-                let bolds: Vec<bool> = d.shapes.iter().filter(|s| self.sel_shapes.contains(&s.id)).map(|s| s.bold).collect();
+                let bolds: Vec<bool> = d.shapes.iter().filter(|s| self.sel_shapes.contains(&s.id)).map(|s| s.bold).chain(d.connectors.iter().filter(|k| self.sel_conns.contains(&k.id)).map(|k| k.bold)).collect();
                 let mut all_bold = !bolds.is_empty() && bolds.iter().all(|b| *b);
                 let some_bold = bolds.iter().any(|b| *b);
                 let mut bold_set = None;
@@ -305,9 +309,13 @@ impl UmlApp {
                 if let Some(b) = bold_set {
                     self.checkpoint();
                     let ids = self.sel_shapes.clone();
+                    let lines = self.sel_conns.clone();
                     if let Some(dm) = self.diag_mut() {
                         for s in dm.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                             s.bold = b;
+                        }
+                        for k in dm.connectors.iter_mut().filter(|k| lines.contains(&k.id)) {
+                            k.bold = b;
                         }
                     }
                 }
@@ -1316,6 +1324,62 @@ impl UmlApp {
                 });
                 ui.end_row();
             });
+        }
+        // the labels' font, colour and weight
+        let default_text = self.look().text().to_array();
+        let mut font_changed = false;
+        egui::Grid::new("conn_text_look").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            ui.label(tr(lang, "Font"));
+            let cur = c.font.clone().unwrap_or_default();
+            let shown = if cur.is_empty() { tr(lang, "(Default)").to_string() } else { cur.clone() };
+            egui::ComboBox::from_id_salt("conn_font").selected_text(shown).show_ui(ui, |ui| {
+                if ui.selectable_label(cur.is_empty(), tr(lang, "(Default)")).clicked() && !cur.is_empty() {
+                    c.font = None;
+                    changed = Some(14);
+                    font_changed = true;
+                }
+                for f in crate::fonts::available() {
+                    if ui.selectable_label(cur == *f, *f).clicked() && cur != *f {
+                        c.font = Some(f.to_string());
+                        changed = Some(14);
+                        font_changed = true;
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label(tr(lang, "Text color"));
+            ui.horizontal(|ui| {
+                let mut def = c.text_color.is_none();
+                if ui.checkbox(&mut def, tr(lang, "Default")).changed() {
+                    c.text_color = if def { None } else { Some(default_text) };
+                    changed = Some(15);
+                }
+                if let Some(f) = c.text_color {
+                    let mut col = Color32::from_rgba_unmultiplied(f[0], f[1], f[2], f[3]);
+                    if ui.color_edit_button_srgba(&mut col).changed() {
+                        c.text_color = Some(col.to_array());
+                        changed = Some(15);
+                    }
+                }
+            });
+            ui.end_row();
+            ui.label("");
+            ui.vertical(|ui| {
+                ui.weak(tr(lang, "Pastel colors"));
+                if let Some(k) = line_swatches(ui, lang, c.text_color) {
+                    c.text_color = Some(k);
+                    changed = Some(15);
+                }
+            });
+            ui.end_row();
+            ui.label(tr(lang, "Bold"));
+            if ui.checkbox(&mut c.bold, "").changed() {
+                changed = Some(16);
+            }
+            ui.end_row();
+        });
+        if font_changed {
+            self.fonts.request_refresh();
         }
         ui.add_space(6.0);
         ui.label(tr(lang, "Documentation"));

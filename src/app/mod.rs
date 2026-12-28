@@ -473,6 +473,11 @@ impl UmlApp {
                         names.push(f.clone());
                     }
                 }
+                for c in &d.connectors {
+                    if let Some(f) = &c.font {
+                        names.push(f.clone());
+                    }
+                }
             }
         }
         self.fonts.load(ctx, names);

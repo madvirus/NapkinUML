@@ -1470,6 +1470,16 @@ pub struct Connector {
     /// Line width in diagram units (at 100% zoom); None is the usual width (`LINE_WIDTH`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_width: Option<f32>,
+    /// Font family of the line's labels (None = the diagram's font); files from before it
+    /// read as None.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// Colour of the line's labels (None = the usual text colour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<[u8; 4]>,
+    /// Draw the line's labels in bold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
 }
 
 /// A line's usual width (diagram units) and the range the Properties pane offers.
@@ -2269,6 +2279,9 @@ impl<'a> Builder<'a> {
             to_label_offset: (0.0, 0.0),
             line_color: None,
             line_width: None,
+            font: None,
+            text_color: None,
+            bold: false,
             label_offset: (0.0, 0.0),
             from_anchor: None,
             to_anchor: None,
